@@ -1,0 +1,88 @@
+{
+  "serverUtcOffset": -2,
+  "shinyApiUrl": "https://dracgon.tech/api/servers/range-overview?startServer=1502&endServer=1572&shinyOnly=true&sortField=server&sortDirection=asc",
+  "targets": {
+    "push": "\u22657.2M \u2014 Push",
+    "save": "min 3.6M / 7.2M \u2014 Save"
+  },
+  "base": {
+    "title": "DAWN DAILY",
+    "shiny": "dracgon.tech/en/shiny-task-mapper \u2192 1502-1572, Show shiny only, copy list",
+    "trucks": "all / special server at WZ times",
+    "events": "Daily event list & times (ST)",
+    "reminders": "\u2014"
+  },
+  "days": {
+    "0": {
+      "name": "SUNDAY",
+      "vsTasks": "nothing to do"
+    },
+    "1": {
+      "name": "MONDAY",
+      "vsTasks": "Radar/Drone + spend Stamina"
+    },
+    "2": {
+      "name": "TUESDAY",
+      "vsTasks": "Use construction speedups|Build|UR Truks/Tasks|Recruit Visitors"
+    },
+    "3": {
+      "name": "WEDNESDAY",
+      "vsTasks": "Use research speedups|Valor Badges|Drone Component Chest|Radar Tasks"
+    },
+    "4": {
+      "name": "THURSDAY",
+      "vsTasks": "Recruit heroes / Hero EXP|Hero/EW Shards|Skill Medals"
+    },
+    "5": {
+      "name": "FRIDAY",
+      "vsTasks": "Train troops|Radar Tasks|"
+    },
+    "6": {
+      "name": "SATURDAY",
+      "vsTasks": "Kill (max) & Lose T10|use Speedups"
+    }
+  },
+  "events": [
+    {
+      "name": "Zombie Siege",
+      "slots": 1
+    },
+    {
+      "name": "Alliance Exercise",
+      "slots": 1
+    },
+    {
+      "name": "Canyon Storm",
+      "slots": 2
+    },
+    {
+      "name": "Desert Storm",
+      "slots": 2
+    },
+    {
+      "name": "Winter Storm",
+      "slots": 3
+    },
+    {
+      "name": "Sky Predator",
+      "slots": 1
+    },
+    {
+      "name": "Meteoriote Iron War",
+      "slots": 2
+    },
+    {
+      "name": "Glacieradon",
+      "slots": 1
+    }
+  ],
+  "reminders": [
+    "Gather before logout, let end after reset",
+    "WZ \u2014 don't waste troops",
+    "Last day of Arena",
+    "Last day of Black Market",
+    "Meteor \u2014 stay prepared",
+    "Save Radar Tasks",
+    "UR Trucks / Tasks"
+  ]
+}

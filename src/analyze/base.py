@@ -1,0 +1,475 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+src/analyze/base.py
+Gemeinsame Google Sheets Verbindung, Hilfsfunktionen und OCR-Basis.
+"""
+
+import base64
+import io
+import json
+import os
+import re
+import time
+import unicodedata
+from datetime import datetime
+from difflib import SequenceMatcher
+
+import anthropic
+import gspread
+from google.oauth2 import service_account
+from PIL import Image
+
+# ============================================================
+# PFADE
+# ============================================================
+BASE_DIR    = os.path.expanduser("~/lastwar")
+RESULT_DIR  = os.path.join(BASE_DIR, "results")
+CAPTURE_DIR = os.path.join(BASE_DIR, "captures")
+LOG_FILE    = os.path.join(BASE_DIR, "analyze.log")
+CONFIG_DIR  = os.path.join(BASE_DIR, "config")
+
+GOOGLE_SERVICE_ACCOUNT = os.path.join(CONFIG_DIR, "google_service_account.json")
+API_KEY_FILE           = os.path.join(CONFIG_DIR, "api_key.txt")
+NAME_CORRECTIONS_FILE  = os.path.join(CONFIG_DIR, "name_corrections.json")
+
+SHEET_NAME = "dawn_tracker"
+# Per ID öffnen (zuverlässig): open() per Name listet freigegebene Sheets nicht
+# immer über die Drive-Suche des Service-Accounts.
+SHEET_ID = "1ZxFqpFo6xKiYXrH2McmjHmGSF1w2zUesdleq5zh7nsU"
+
+# Member-Tab "DawN - Base": Spalte A=Role, B=Name, C=Active, danach weitere
+# manuell gepflegte Spalten (NICHT überschreiben!).
+MEMBERS_TAB       = "DawN - Base"
+MEMBER_ROLE_COL   = 0   # Spalte A
+MEMBER_NAME_COL   = 1   # Spalte B
+MEMBER_ACTIVE_COL = 2   # Spalte C
+# Referenz auf die Namensspalte für Formeln in anderen Tabs (Tabname mit Leerzeichen -> Quotes)
+MEMBER_NAME_REF   = "'DawN - Base'!B"
+
+SCOPES = [
+    "https://www.googleapis.com/auth/spreadsheets",
+    "https://www.googleapis.com/auth/drive",
+]
+
+SCR_W      = 600
+SCR_H      = 1024
+BATCH_SIZE = 2
+
+os.makedirs(RESULT_DIR, exist_ok=True)
+
+# ============================================================
+# LOGGING
+# ============================================================
+def log(msg: str) -> None:
+    ts  = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    out = f"[{ts}] {msg}"
+    print(out)
+    with open(LOG_FILE, "a", encoding="utf-8") as f:
+        f.write(out + "\n")
+
+# ============================================================
+# GOOGLE SHEETS
+# ============================================================
+_CLIENT      = None
+_SPREADSHEET = None
+
+def get_spreadsheet():
+    global _CLIENT, _SPREADSHEET
+    if _SPREADSHEET is None:
+        creds        = service_account.Credentials.from_service_account_file(
+            GOOGLE_SERVICE_ACCOUNT, scopes=SCOPES
+        )
+        _CLIENT      = gspread.authorize(creds)
+        _SPREADSHEET = _CLIENT.open_by_key(SHEET_ID)
+        log(f"Spreadsheet verbunden: {_SPREADSHEET.title} ✓")
+    return _SPREADSHEET
+
+def get_or_create_worksheet(tab_name: str, rows: int = 200, cols: int = 50):
+    sp = get_spreadsheet()
+    try:
+        return sp.worksheet(tab_name)
+    except gspread.WorksheetNotFound:
+        log(f"Tab '{tab_name}' erstellen...")
+        ws = sp.add_worksheet(title=tab_name, rows=rows, cols=cols)
+        time.sleep(1)
+        return ws
+
+# ============================================================
+# HILFSFUNKTIONEN
+# ============================================================
+def name_key(name: str) -> str:
+    s = unicodedata.normalize("NFKD", name)
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    s = s.lower().strip()
+    s = re.sub(r"[^a-z0-9]", "", s)
+    return s
+
+SIM_THRESHOLD_DEFAULT = 0.75
+# Maximaler "Müll-Rest" beim Containment-Fallback. Tesseract macht aus den
+# CJK-Zeichen ein kurzes Präfix/Suffix (z. B. 優奈 -> "278" / "7r").
+CONTAINMENT_MAX_LEFTOVER = 4
+CONTAINMENT_MIN_KEY_LEN  = 4
+
+
+def match_ocr_to_member(ocr_key: str, member_keys, threshold: float = SIM_THRESHOLD_DEFAULT) -> str | None:
+    """Ordnet einen OCR-``name_key`` dem besten Member-``name_key`` zu (oder None).
+
+    Reihenfolge:
+      1. Exakter Match.
+      2. ``SequenceMatcher``-Ähnlichkeit >= ``threshold`` (höchste gewinnt).
+      3. CJK-/Müll-Präfix-Fallback: Mitglieder, deren Name aus CJK- + lateinischem
+         Teil besteht, verlieren in ``name_key`` den CJK-Teil ('優奈Yuna' -> 'yuna'),
+         während die OCR daraus kurzes führendes/abschließendes Rauschen macht
+         ('278yuna', '7ryuna', Ähnlichkeit < 0.75). In diesem Fall wird der
+         längste Member-Key akzeptiert, der Präfix/Suffix des OCR-Keys ist (oder
+         umgekehrt), solange nur ein kurzer Rest übrig bleibt.
+    """
+    if not ocr_key:
+        return None
+    keys = member_keys if isinstance(member_keys, (set, dict)) else set(member_keys)
+    if ocr_key in keys:
+        return ocr_key
+
+    best_k, best_s = None, 0.0
+    for mk in keys:
+        s = SequenceMatcher(None, ocr_key, mk).ratio()
+        if s > best_s:
+            best_s, best_k = s, mk
+    if best_s >= threshold:
+        return best_k
+
+    cand = None
+    for mk in keys:
+        if len(mk) < CONTAINMENT_MIN_KEY_LEN:
+            continue
+        if ocr_key.endswith(mk) or ocr_key.startswith(mk):
+            leftover = len(ocr_key) - len(mk)
+        elif mk.endswith(ocr_key) or mk.startswith(ocr_key):
+            leftover = len(mk) - len(ocr_key)
+        else:
+            continue
+        if leftover <= CONTAINMENT_MAX_LEFTOVER and (cand is None or len(mk) > len(cand)):
+            cand = mk
+    return cand
+
+
+def read_members_base() -> tuple[list[str], dict[str, int], dict[str, str]]:
+    """
+    Liest den Member-Tab 'DawN - Base'.
+    Gibt zurück:
+      - names:    Liste der Namen (Spalte B), Reihenfolge wie im Sheet
+      - row_of:   name_key -> echte Sheet-Zeilennummer (1-basiert)
+      - role_of:  name_key -> Role (Spalte A)
+    """
+    ws     = get_or_create_worksheet(MEMBERS_TAB)
+    values = ws.get_all_values()
+    names:   list[str]      = []
+    row_of:  dict[str, int] = {}
+    role_of: dict[str, str] = {}
+    for idx, row in enumerate(values[1:], start=2):     # echte Sheet-Zeile (Header = 1)
+        if len(row) <= MEMBER_NAME_COL:
+            continue
+        name = row[MEMBER_NAME_COL].strip()
+        if not name:
+            continue
+        key = name_key(name)
+        if not key:
+            continue
+        names.append(name)
+        row_of[key]  = idx
+        role_of[key] = row[MEMBER_ROLE_COL].strip() if len(row) > MEMBER_ROLE_COL else ""
+    return names, row_of, role_of
+
+
+def read_active_member_keys() -> set[str]:
+    """name_keys aller Mitglieder mit Active=1 in DawN - Base."""
+    ws     = get_or_create_worksheet(MEMBERS_TAB)
+    values = ws.get_all_values()
+    keys: set[str] = set()
+    for row in values[1:]:
+        if len(row) <= MEMBER_ACTIVE_COL:
+            continue
+        if row[MEMBER_ACTIVE_COL].strip() != "1":
+            continue
+        name = row[MEMBER_NAME_COL].strip() if len(row) > MEMBER_NAME_COL else ""
+        key  = name_key(name)
+        if key:
+            keys.add(key)
+    return keys
+
+
+def col_letter(n: int) -> str:
+    result = ""
+    while n > 0:
+        n, rem = divmod(n - 1, 26)
+        result = chr(65 + rem) + result
+    return result
+
+def load_name_corrections() -> dict[str, str]:
+    """
+    Lädt Name Corrections. Reihenfolge:
+    1. Google Sheet 'Name Corrections' (Wahrheit)
+    2. JSON-Datei als Fallback wenn Sheet nicht erreichbar
+    """
+    try:
+        sp = get_spreadsheet()
+        ws = sp.worksheet("Name Corrections")
+        values = ws.get_all_values()
+        if values and len(values) > 1:
+            corrections = {}
+            for row in values[1:]:
+                if len(row) >= 2 and row[0].strip() and row[1].strip():
+                    ocr     = row[0].strip()
+                    correct = row[1].strip()
+                    if ocr != correct:
+                        corrections[ocr] = correct
+            if corrections:
+                return corrections
+    except Exception:
+        pass
+    # Fallback: JSON
+    if not os.path.exists(NAME_CORRECTIONS_FILE):
+        return {}
+    with open(NAME_CORRECTIONS_FILE, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+CORRECTION_FUZZY_THRESHOLD = 0.90
+
+
+def resolve_ocr_name(raw: str, corrections: dict[str, str]) -> str:
+    """OCR-Rohname → korrigierter Spielername.
+
+    Reihenfolge: exakter Treffer (case-insensitiv) → führendes OCR-Müll-Zeichen
+    entfernen ({, «, @, …) → name_key-Index → Fuzzy-Match gegen bekannte
+    Correction-Keys (z. B. ``tsmyfault`` ≈ ``Itsmyfault`` → Icey786).
+    """
+    raw = raw.strip()
+    if not raw:
+        return raw
+
+    if raw in corrections:
+        return corrections[raw].strip()
+    raw_low = raw.lower()
+    for ocr, correct in corrections.items():
+        if ocr.lower() == raw_low:
+            return correct.strip()
+
+    stripped = re.sub(r"^[^a-zA-Z0-9]+", "", raw)
+    if stripped and stripped != raw:
+        resolved = resolve_ocr_name(stripped, corrections)
+        if resolved != stripped:
+            return resolved
+        raw = stripped
+
+    key = name_key(raw)
+    if key:
+        by_key = {name_key(ocr): correct for ocr, correct in corrections.items() if name_key(ocr)}
+        if key in by_key:
+            return by_key[key].strip()
+
+        best_correct, best_s = None, 0.0
+        for ocr, correct in corrections.items():
+            ocr_k = name_key(ocr)
+            if not ocr_k:
+                continue
+            s = SequenceMatcher(None, key, ocr_k).ratio()
+            if s > best_s:
+                best_s, best_correct = s, correct
+        if best_s >= CORRECTION_FUZZY_THRESHOLD and best_correct:
+            return best_correct.strip()
+
+    return raw
+
+
+def format_header(ws, col_count: int) -> None:
+    """Header-Zeile grau und fett formatieren."""
+    try:
+        sheet_id = ws._properties["sheetId"]
+        get_spreadsheet().batch_update({"requests": [{
+            "repeatCell": {
+                "range": {
+                    "sheetId": sheet_id, "startRowIndex": 0, "endRowIndex": 1,
+                    "startColumnIndex": 0, "endColumnIndex": col_count,
+                },
+                "cell": {"userEnteredFormat": {
+                    "backgroundColor": {"red": 0.85, "green": 0.85, "blue": 0.85},
+                    "textFormat": {"bold": True},
+                }},
+                "fields": "userEnteredFormat.backgroundColor,userEnteredFormat.textFormat.bold",
+            }
+        }]})
+    except Exception as e:
+        log(f"Header-Formatierung fehlgeschlagen: {e}")
+
+def set_column_widths(ws, col_widths: list[int]) -> None:
+    """Spaltenbreiten in Pixel setzen."""
+    try:
+        sheet_id = ws._properties["sheetId"]
+        requests = []
+        for idx, width in enumerate(col_widths):
+            requests.append({
+                "updateDimensionProperties": {
+                    "range": {
+                        "sheetId": sheet_id, "dimension": "COLUMNS",
+                        "startIndex": idx, "endIndex": idx + 1,
+                    },
+                    "properties": {"pixelSize": width},
+                    "fields": "pixelSize",
+                }
+            })
+        if requests:
+            get_spreadsheet().batch_update({"requests": requests})
+    except Exception as e:
+        log(f"Spaltenbreite fehlgeschlagen: {e}")
+
+
+def cell_int(val) -> int:
+    """Zellwert (int/str/leer) als Ganzzahl; ungültig → 0."""
+    if isinstance(val, int):
+        return val
+    if isinstance(val, float):
+        return int(val)
+    s = str(val).strip()
+    return int(s) if s.isdigit() else 0
+
+
+def apply_number_format(ws, start_col: int, end_col: int, n_rows: int,
+                        pattern: str = "#,##0") -> None:
+    """Formatiert Datenzeilen (ab Zeile 2) in ``start_col``..``end_col``-1 als Zahl."""
+    if n_rows < 2 or start_col >= end_col:
+        return
+    try:
+        sheet_id = ws._properties["sheetId"]
+        get_spreadsheet().batch_update({"requests": [{
+            "repeatCell": {
+                "range": {
+                    "sheetId": sheet_id,
+                    "startRowIndex": 1, "endRowIndex": n_rows,
+                    "startColumnIndex": start_col, "endColumnIndex": end_col,
+                },
+                "cell": {"userEnteredFormat": {
+                    "numberFormat": {"type": "NUMBER", "pattern": pattern},
+                }},
+                "fields": "userEnteredFormat.numberFormat",
+            }
+        }]})
+    except Exception as e:
+        log(f"Zahlenformat fehlgeschlagen: {e}")
+
+# ============================================================
+# OCR
+# ============================================================
+_ANTHROPIC_CLIENT = None
+
+def get_anthropic_client():
+    global _ANTHROPIC_CLIENT
+    if _ANTHROPIC_CLIENT is None:
+        with open(API_KEY_FILE, "r", encoding="utf-8") as f:
+            api_key = f.read().strip()
+        _ANTHROPIC_CLIENT = anthropic.Anthropic(api_key=api_key)
+    return _ANTHROPIC_CLIENT
+
+VISION_CROP = (0.03, 0.05, 0.97, 0.92)
+
+def image_to_b64(path: str) -> str:
+    x1 = int(SCR_W * VISION_CROP[0])
+    y1 = int(SCR_H * VISION_CROP[1])
+    x2 = int(SCR_W * VISION_CROP[2])
+    y2 = int(SCR_H * VISION_CROP[3])
+    with Image.open(path) as img:
+        img = img.convert("RGB").crop((x1, y1, x2, y2))
+        if img.width > 1100:
+            ratio = 1100 / img.width
+            img = img.resize((int(img.width * ratio), int(img.height * ratio)))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=55, optimize=True)
+        return base64.standard_b64encode(buf.getvalue()).decode()
+
+def parse_json(raw: str):
+    raw = raw.strip()
+    if "```" in raw:
+        parts = raw.split("```")
+        if len(parts) >= 2:
+            raw = parts[1]
+            if raw.startswith("json"):
+                raw = raw[4:]
+    raw = raw.strip()
+    first = raw.find("{")
+    last  = raw.rfind("}")
+    if first != -1 and last != -1:
+        raw = raw[first:last + 1]
+    return json.loads(raw.strip())
+
+def ask_claude(image_paths: list, prompt: str) -> str:
+    content = []
+    for path in image_paths:
+        content.append({
+            "type": "image",
+            "source": {"type": "base64", "media_type": "image/jpeg", "data": image_to_b64(path)},
+        })
+    content.append({"type": "text", "text": prompt})
+    msg = get_anthropic_client().messages.create(
+        model="claude-haiku-4-5-20251001",
+        max_tokens=1400,
+        messages=[{"role": "user", "content": content}],
+    )
+    return msg.content[0].text.strip()
+
+# ============================================================
+# MANIFEST / RESULT I/O
+# ============================================================
+def list_manifest_files() -> list[str]:
+    manifests = []
+    if not os.path.isdir(CAPTURE_DIR):
+        return manifests
+    for root, _, files in os.walk(CAPTURE_DIR):
+        for name in sorted(files):
+            if name.endswith(".json"):
+                manifests.append(os.path.join(root, name))
+    return sorted(manifests)
+
+def load_manifest(path: str) -> dict:
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+def save_manifest(path: str, data: dict) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+def pending_manifests(workflow: str = None) -> list[tuple[str, dict]]:
+    items = []
+    for path in list_manifest_files():
+        data = load_manifest(path)
+        if data.get("ocr_done"):
+            continue
+        if workflow and data.get("workflow") != workflow:
+            continue
+        items.append((path, data))
+    return items
+
+def result_path_for(manifest_path: str) -> str:
+    base = os.path.splitext(os.path.basename(manifest_path))[0]
+    return os.path.join(RESULT_DIR, f"{base}.result.json")
+
+def save_result(manifest_path: str, result: dict) -> str:
+    path = result_path_for(manifest_path)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(result, f, ensure_ascii=False, indent=2)
+    log(f"Result gespeichert: {path}")
+    return path
+
+def list_result_files(prefix: str) -> list[str]:
+    out = []
+    if not os.path.isdir(RESULT_DIR):
+        return out
+    for name in sorted(os.listdir(RESULT_DIR)):
+        if name.startswith(prefix) and name.endswith(".result.json"):
+            out.append(os.path.join(RESULT_DIR, name))
+    return out
+
+def load_result(path: str) -> dict:
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)

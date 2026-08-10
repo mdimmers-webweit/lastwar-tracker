@@ -1,0 +1,31 @@
+# Secrets & lokale Config
+config/api_key.txt
+config/google_service_account.json
+config/notify.json
+config/.notify_state.json
+
+# Runtime / große Artefakte
+captures/
+screenshots/
+results/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.log
+capture.lock
+*.png
+!refs/**/*.png
+
+# Zufällige lokale Dumps im Root
+/vs_rang_*.json
+/allianzgeschenk_*.png
+
+# Node / Cloudflare
+**/node_modules/
+**/.wrangler/
+**/.dev.vars
+
+# Persönliche Claude-Code-Prefs
+CLAUDE.local.md
+.claude/
+.DS_Store
