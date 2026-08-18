@@ -10,10 +10,13 @@ nur fortgeschrieben:
   - Member, die beim aktuellen Auslesen vorkommen, werden auf ``Active = 1``
     gesetzt; Member, die nicht mehr vorkommen, auf ``Active = 0`` (kein Löschen).
   - Neue Namen werden unten angehängt (Role aus Badge-OCR, Name, Active = 1).
+    Ohne erkennbaren Rang (R1–R5) wird niemand neu angelegt.
   - Rang (Spalte A) wird bei bestehenden Membern aktualisiert, wenn sich R1–R5
     in der Kills-Erfassung ändert.
+  - Spalte B wird umbenannt, wenn der Sheet-Name ein OCR-Alias aus
+    *Name Corrections* ist (z. B. ``FaulerGrummelkopf`` → ``GrummelGriesgram``).
 
-Nur die Spalten A (Role), B (Name, nur neu) und C (Active) werden geschrieben;
+Nur die Spalten A (Role), B (Name) und C (Active) werden geschrieben;
 alle weiteren Spalten bleiben unberührt.
 """
 
@@ -30,17 +33,27 @@ from src.analyze.kills import run_pending_ocr as run_kills_ocr
 
 SIM_THRESHOLD = 0.75      # identisch zum Kills-Tab, fängt OCR-Varianten
 MIN_FREQ_NEW  = 2         # nur für NEUE Member: Mindesthäufigkeit gegen OCR-Phantome
+                          # (greift nur noch als Fallback bei >1 Kills-Capture/Tag)
+RECENT_WINDOW_DAYS = 14   # Fenster (Kills-Erfassungstage), über das neue Member erkannt werden
+MIN_DAYS_NEW       = 3    # neuer Member erst ab dieser Anzahl unterschiedlicher Tage im Fenster
+                          # (1x/Tag ist normal, MIN_FREQ_NEW allein wurde davon nie erreicht —
+                          # deshalb Tage-Wiederholung statt Tages-interne Häufigkeit als Signal)
 
 # Abgegangene Spieler, die im Ranking (noch) auftauchen, aber nicht mehr zur
 # Allianz gehören. Damit das OCR sie weder reaktiviert noch als neues Phantom
 # anlegt, werden Namen, deren normalisierter Key einen dieser Teilstrings
 # enthält, beim Einlesen komplett ignoriert (greift auch bei OCR-Varianten,
 # z. B. japanische Zeichen, die Tesseract verstümmelt).
-IGNORE_NAME_SUBSTRINGS: set[str] = set()
+IGNORE_NAME_SUBSTRINGS: set[str] = {"receiv"}   # z. B. "...Gifts received!" (UI-Text, kein Name)
+ALLIANCE_RANKS = {"R1", "R2", "R3", "R4", "R5"}
 
 
 def _is_ignored(key: str) -> bool:
     return any(sub in key for sub in IGNORE_NAME_SUBSTRINGS)
+
+
+def _has_rank(role: str) -> bool:
+    return role.strip().upper() in ALLIANCE_RANKS
 
 
 def _latest_kills_date() -> str:
@@ -50,6 +63,16 @@ def _latest_kills_date() -> str:
         if d:
             dates.add(d)
     return max(dates) if dates else ""
+
+
+def _recent_kills_dates(n: int) -> set[str]:
+    """Die ``n`` juengsten Tage, an denen ueberhaupt ein Kills-Capture existiert."""
+    dates = set()
+    for path in list_result_files("staerke_kills"):
+        d = load_result(path).get("datum", "")
+        if d:
+            dates.add(d)
+    return set(sorted(dates)[-n:])
 
 
 def collect_seen_players(datum: str) -> dict[str, dict]:
@@ -76,7 +99,7 @@ def collect_seen_players(datum: str) -> dict[str, dict]:
             freq.setdefault(key, {})
             freq[key][name] = freq[key].get(name, 0) + 1
             ar = str(e.get("alliance_rank", "")).strip().upper()
-            if ar in {"R1", "R2", "R3", "R4", "R5"}:
+            if ar in ALLIANCE_RANKS:
                 roles.setdefault(key, {})
                 roles[key][ar] = roles[key].get(ar, 0) + 1
 
@@ -89,11 +112,137 @@ def collect_seen_players(datum: str) -> dict[str, dict]:
     return players
 
 
-def _best_existing_match(key: str, existing_keys: list[str]) -> str | None:
-    # exakt → Similarity SIM_THRESHOLD → CJK-Containment (z. B. 優奈Yuna -> "yuna",
-    # OCR "278yuna"/"7ryuna"), damit bestehende CJK-Mitglieder aktiv bleiben und
-    # ihre OCR-Varianten nicht als Phantom-Neuzugang angelegt werden.
+def collect_seen_players_multi(dates: set[str]) -> dict[str, dict]:
+    """
+    Wie ``collect_seen_players``, aber ueber mehrere Tage aggregiert.
+    Rueckgabe: name_key -> {"display": str, "freq": int, "dates": set[str]}
+
+    Signal fuer "neuer Member" ist hier nicht die Haeufigkeit an einem
+    einzelnen Tag (bei einem Kills-Capture/Tag praktisch immer 1, siehe
+    MIN_DAYS_NEW-Kommentar), sondern an wie vielen unterschiedlichen Tagen
+    im Fenster der Name auftaucht.
+    """
+    corrections = load_name_corrections()
+    variants_by_key: dict[str, dict[str, int]] = {}
+    dates_by_key:    dict[str, set[str]] = {}
+    roles:           dict[str, dict[str, int]] = {}
+
+    for path in list_result_files("staerke_kills"):
+        data = load_result(path)
+        datum = data.get("datum", "")
+        if datum not in dates:
+            continue
+        for e in data.get("eintraege", []):
+            raw = str(e.get("name", "")).strip()
+            if not raw:
+                continue
+            name = resolve_ocr_name(raw, corrections)
+            key  = name_key(name)
+            if not key or _is_ignored(key):
+                continue
+            variants_by_key.setdefault(key, {})
+            variants_by_key[key][name] = variants_by_key[key].get(name, 0) + 1
+            dates_by_key.setdefault(key, set()).add(datum)
+            ar = str(e.get("alliance_rank", "")).strip().upper()
+            if ar in ALLIANCE_RANKS:
+                roles.setdefault(key, {})
+                roles[key][ar] = roles[key].get(ar, 0) + 1
+
+    players: dict[str, dict] = {}
+    for key, variants in variants_by_key.items():
+        display = max(variants, key=variants.get)
+        total   = sum(variants.values())
+        role    = max(roles[key], key=roles[key].get) if roles.get(key) else ""
+        players[key] = {"display": display, "freq": total, "dates": dates_by_key[key], "role": role}
+    return players
+
+
+def _member_alias_keys(display: str, corrections: dict[str, str]) -> set[str]:
+    """Alle name_keys, unter denen dieser Member (Sheet- oder OCR-Name) erkannt wird."""
+    keys: set[str] = set()
+    display = display.strip()
+    if not display:
+        return keys
+    keys.add(name_key(display))
+    canonical = resolve_ocr_name(display, corrections)
+    if canonical:
+        keys.add(name_key(canonical))
+    for ocr, correct in corrections.items():
+        c = correct.strip()
+        if c == display or (canonical and c == canonical):
+            keys.add(name_key(ocr))
+    return {k for k in keys if k}
+
+
+def _build_alias_lookup(
+    names_by_key: dict[str, str],
+    row_of: dict[str, int],
+    corrections: dict[str, str],
+) -> dict[str, str]:
+    """alias name_key → primaerer Member-Key (Sheet-Zeile).
+
+    Mehrere Zeilen mit demselben kanonischen Namen (Duplikate/Altnamen) werden
+    auf die Zeile gemappt, deren Anzeigename bereits dem Ziel aus *Name
+    Corrections* entspricht, sonst auf die niedrigste Zeilennummer.
+    """
+    by_canonical: dict[str, list[str]] = {}
+    for key, display in names_by_key.items():
+        canonical = resolve_ocr_name(display, corrections)
+        ckey = name_key(canonical) if canonical else name_key(display)
+        if ckey:
+            by_canonical.setdefault(ckey, []).append(key)
+
+    lookup: dict[str, str] = {}
+    for _ckey, member_keys in by_canonical.items():
+        def _rank(k: str) -> tuple[int, int]:
+            display = names_by_key[k]
+            canonical = resolve_ocr_name(display, corrections)
+            is_target = display.strip() == canonical.strip()
+            return (0 if is_target else 1, row_of.get(k, 99999))
+
+        primary = min(member_keys, key=_rank)
+        for k in member_keys:
+            for alias in _member_alias_keys(names_by_key[k], corrections):
+                lookup[alias] = primary
+    return lookup
+
+
+def _match_existing_member(
+    key: str,
+    alias_lookup: dict[str, str],
+    existing_keys: list[str],
+) -> str | None:
+    if key in alias_lookup:
+        return alias_lookup[key]
     return match_ocr_to_member(key, existing_keys, threshold=SIM_THRESHOLD)
+
+
+def _plan_name_renames(
+    names_by_key: dict[str, str],
+    row_of: dict[str, int],
+    corrections: dict[str, str],
+) -> dict[str, str]:
+    """member_key → neuer Anzeigename (Spalte B), wenn Sheet-Name ein OCR-Alias ist."""
+    canonical_owner: dict[str, str] = {}
+    renames: dict[str, str] = {}
+
+    for key, display in sorted(names_by_key.items(), key=lambda kv: row_of.get(kv[0], 99999)):
+        canonical = resolve_ocr_name(display, corrections)
+        if not canonical or canonical.strip() == display.strip():
+            ckey = name_key(display)
+            if ckey and ckey not in canonical_owner:
+                canonical_owner[ckey] = key
+            continue
+
+        ckey = name_key(canonical)
+        if ckey in canonical_owner and canonical_owner[ckey] != key:
+            continue
+
+        renames[key] = canonical.strip()
+        if ckey:
+            canonical_owner[ckey] = key
+
+    return renames
 
 
 def _member_display_name(key: str, names_by_key: dict[str, str]) -> str:
@@ -121,34 +270,63 @@ def _log_member_changes(plan: dict) -> None:
             parts.append(f"{display}: {old_role or '-'} -> {new_role}")
         log("Rang geaendert: " + ", ".join(parts))
 
+    if plan.get("name_renames"):
+        parts = []
+        for key, new_name in sorted(
+            plan["name_renames"].items(),
+            key=lambda item: _member_display_name(item[0], names_by_key).lower(),
+        ):
+            old_name = names_by_key.get(key, key)
+            parts.append(f"{old_name} -> {new_name}")
+        log("Name aktualisiert: " + ", ".join(parts))
+
 
 def plan_member_update() -> dict:
     """
     Berechnet (ohne zu schreiben), welche Member aktiv/inaktiv werden und welche
     neu hinzukommen. Rückgabe enthält alles für Anzeige und Schreiben.
     """
-    datum   = _latest_kills_date()
-    seen    = collect_seen_players(datum)
+    datum       = _latest_kills_date()
+    seen        = collect_seen_players(datum)
     names, row_of, _role_of = read_members_base()
+    names_by_key = {name_key(n): n for n in names}
     existing_keys = list(row_of.keys())
+    corrections = load_name_corrections()
+    alias_lookup = _build_alias_lookup(names_by_key, row_of, corrections)
+    name_renames = _plan_name_renames(names_by_key, row_of, corrections)
 
-    # gesehene Member-Keys auf bestehende Member abbilden
+    # gesehene Member-Keys (aktuellster Tag) auf bestehende Member abbilden.
+    # Fuer die Aktiv/Inaktiv-Markierung zaehlt weiterhin nur der juengste Tag.
+    # Ohne Rang (weder im Sheet noch im heutigen Badge-OCR) gilt der Name als
+    # nicht im Ranking gefunden → inaktiv, kein Phantom-Neuzugang.
     seen_member_keys: set[str] = set()
-    new_candidates:   dict[str, dict] = {}
     for skey, info in seen.items():
-        match = _best_existing_match(skey, existing_keys)
-        if match:
-            # Bestehender Member: jede Sichtung (auch 1x) zählt als aktiv.
+        match = _match_existing_member(skey, alias_lookup, existing_keys)
+        if not match:
+            continue
+        if _has_rank(_role_of.get(match, "")) or _has_rank(info.get("role", "")):
             seen_member_keys.add(match)
-        elif info["freq"] >= MIN_FREQ_NEW:
-            # Unbekannter Name: nur als neuer Member vormerken, wenn er
-            # mehrfach auftaucht (1x = wahrscheinlich OCR-Rauschen, ignorieren).
+
+    # Neue Member ueber ein Mehrtagesfenster erkennen: bei einem Kills-Capture
+    # pro Tag liegt die Haeufigkeit eines Namens an EINEM Tag praktisch immer
+    # bei 1 - MIN_FREQ_NEW (>=2) wurde dadurch nie erreicht, egal wie oft ein
+    # echter Member ueber Wochen erfasst wurde. Signal ist daher Wiederholung
+    # ueber mehrere unterschiedliche Tage (MIN_DAYS_NEW), nicht Tages-interne
+    # Haeufigkeit; MIN_FREQ_NEW bleibt als zusaetzlicher Schutz falls doch
+    # mehrere Captures an einem Tag laufen.
+    recent_dates = _recent_kills_dates(RECENT_WINDOW_DAYS)
+    seen_multi   = collect_seen_players_multi(recent_dates)
+    new_candidates: dict[str, dict] = {}
+    for skey, info in seen_multi.items():
+        if _match_existing_member(skey, alias_lookup, existing_keys):
+            continue
+        if len(info["dates"]) >= MIN_DAYS_NEW or info["freq"] >= MIN_FREQ_NEW:
             new_candidates[skey] = info
 
     # neue Kandidaten untereinander zusammenführen (OCR-Varianten)
     merged_new: dict[str, dict] = {}
     for skey, info in sorted(new_candidates.items(), key=lambda kv: -kv[1]["freq"]):
-        match = _best_existing_match(skey, list(merged_new.keys()))
+        match = _match_existing_member(skey, alias_lookup, list(merged_new.keys()))
         if match:
             merged_new[match]["freq"] += info["freq"]
             if info.get("role"):
@@ -159,10 +337,21 @@ def plan_member_update() -> dict:
             if info.get("role"):
                 merged_new[skey]["_role_votes"] = {info["role"]: info["freq"]}
 
-    for info in merged_new.values():
+    for skey, info in list(merged_new.items()):
         votes = info.pop("_role_votes", None)
         if votes and not info.get("role"):
             info["role"] = max(votes, key=votes.get)
+        if not _has_rank(info.get("role", "")):
+            today = seen.get(skey) or seen.get(name_key(info.get("display", "")))
+            if today and _has_rank(today.get("role", "")):
+                info["role"] = today["role"]
+
+    skipped = [v["display"] for v in merged_new.values() if not _has_rank(v.get("role", ""))]
+    if skipped:
+        log("Neue Namen ohne Rang ignoriert: " + ", ".join(skipped))
+    merged_new = {
+        k: v for k, v in merged_new.items() if _has_rank(v.get("role", ""))
+    }
 
     activate   = [k for k in existing_keys if k in seen_member_keys]
     deactivate = [k for k in existing_keys if k not in seen_member_keys]
@@ -170,7 +359,7 @@ def plan_member_update() -> dict:
     # Rang (Spalte A) aus Kills-Badge-OCR: häufigster R1–R5 pro Roster-Member.
     role_votes: dict[str, dict[str, int]] = {}
     for skey, info in seen.items():
-        match = _best_existing_match(skey, existing_keys)
+        match = _match_existing_member(skey, alias_lookup, existing_keys)
         if not match or not info.get("role"):
             continue
         role_votes.setdefault(match, {})
@@ -192,6 +381,7 @@ def plan_member_update() -> dict:
         "deactivate":  deactivate,
         "new_members": [(v["role"], v["display"]) for v in merged_new.values()],
         "role_updates": role_updates,
+        "name_renames": name_renames,
         "seen_count":  len(seen),
     }
 
@@ -203,7 +393,8 @@ def rebuild_members_sheet(dry_run: bool = False) -> dict:
     plan = plan_member_update()
     log(f"Members-Plan (Datum {plan['datum']}): "
         f"{len(plan['activate'])} aktiv, {len(plan['deactivate'])} inaktiv, "
-        f"{len(plan['new_members'])} neu, {len(plan['role_updates'])} Rang-Updates")
+        f"{len(plan['new_members'])} neu, {len(plan['role_updates'])} Rang-Updates, "
+        f"{len(plan.get('name_renames', {}))} Namens-Updates")
     _log_member_changes(plan)
 
     if not plan["datum"] or plan["seen_count"] == 0:
@@ -217,7 +408,7 @@ def rebuild_members_sheet(dry_run: bool = False) -> dict:
     ws       = get_or_create_worksheet(MEMBERS_TAB)
     row_of   = plan["row_of"]
 
-    # 1) Active-Spalte (C) und Rang (A) in-place setzen
+    # 1) Active (C), Rang (A) und Namens-Alias (B) in-place setzen
     updates = []
     for key in plan["activate"]:
         updates.append({"range": f"C{row_of[key]}", "values": [["1"]]})
@@ -225,6 +416,8 @@ def rebuild_members_sheet(dry_run: bool = False) -> dict:
         updates.append({"range": f"C{row_of[key]}", "values": [["0"]]})
     for key, role in plan["role_updates"].items():
         updates.append({"range": f"A{row_of[key]}", "values": [[role]]})
+    for key, new_name in plan.get("name_renames", {}).items():
+        updates.append({"range": f"B{row_of[key]}", "values": [[new_name]]})
     if updates:
         ws.batch_update(updates, value_input_option="RAW")
         time.sleep(1)
@@ -241,5 +434,6 @@ def rebuild_members_sheet(dry_run: bool = False) -> dict:
 
     log(f"DawN - Base aktualisiert: {len(plan['activate'])} aktiv, "
         f"{len(plan['deactivate'])} inaktiv, {len(new_rows)} neu angehängt, "
-        f"{len(plan['role_updates'])} Rang-Updates")
+        f"{len(plan['role_updates'])} Rang-Updates, "
+        f"{len(plan.get('name_renames', {}))} Namens-Updates")
     return plan

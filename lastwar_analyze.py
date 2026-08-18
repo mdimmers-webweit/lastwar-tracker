@@ -8,6 +8,7 @@ Analyze-Management.
 Modi:
   --mode members   Members Sheet (aus Kills-OCR)
   --mode kills     OCR + Kills Sheet
+  --mode season    OCR + Saisonbeitrags-Tabs
   --mode all       Alles (Standard)
 """
 
@@ -20,7 +21,7 @@ from src.analyze.base import log
 
 def main() -> int:
     p = argparse.ArgumentParser(description="Last War Analyze")
-    p.add_argument("--mode", choices=["members", "kills", "donations", "vs", "ocr-issues", "sync-corrections", "all"], default="all")
+    p.add_argument("--mode", choices=["members", "kills", "donations", "vs", "season", "ocr-issues", "sync-corrections", "all"], default="all")
     args = p.parse_args()
 
     try:
@@ -43,6 +44,11 @@ def main() -> int:
             from src.analyze.vs import rebuild_vs_sheet
             log("=== Analyze: VS ===")
             rebuild_vs_sheet()
+
+        if args.mode in ("season", "all"):
+            from src.analyze.season_contributions import rebuild_season_sheets
+            log("=== Analyze: Saisonbeiträge ===")
+            rebuild_season_sheets()
 
         if args.mode in ("ocr-issues", "all"):
             from src.analyze.ocr_tools import rebuild_ocr_issues_sheet, rebuild_corrections_sheet

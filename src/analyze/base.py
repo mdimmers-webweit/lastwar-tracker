@@ -239,6 +239,27 @@ def load_name_corrections() -> dict[str, str]:
 CORRECTION_FUZZY_THRESHOLD = 0.90
 
 
+def _resolve_correction_chain(name: str, corrections: dict[str, str], max_depth: int = 10) -> str:
+    """Folgt einer Correction-Kette bis zum kanonischen Zielnamen."""
+    current = name.strip()
+    if not current:
+        return current
+    for _ in range(max_depth):
+        nxt = None
+        if current in corrections:
+            nxt = corrections[current].strip()
+        else:
+            cur_low = current.lower()
+            for ocr, correct in corrections.items():
+                if ocr.lower() == cur_low:
+                    nxt = correct.strip()
+                    break
+        if not nxt or nxt == current:
+            return current
+        current = nxt
+    return current
+
+
 def resolve_ocr_name(raw: str, corrections: dict[str, str]) -> str:
     """OCR-Rohname → korrigierter Spielername.
 
@@ -250,12 +271,9 @@ def resolve_ocr_name(raw: str, corrections: dict[str, str]) -> str:
     if not raw:
         return raw
 
-    if raw in corrections:
-        return corrections[raw].strip()
-    raw_low = raw.lower()
-    for ocr, correct in corrections.items():
-        if ocr.lower() == raw_low:
-            return correct.strip()
+    direct = _resolve_correction_chain(raw, corrections)
+    if direct != raw:
+        return direct
 
     stripped = re.sub(r"^[^a-zA-Z0-9]+", "", raw)
     if stripped and stripped != raw:
@@ -266,7 +284,11 @@ def resolve_ocr_name(raw: str, corrections: dict[str, str]) -> str:
 
     key = name_key(raw)
     if key:
-        by_key = {name_key(ocr): correct for ocr, correct in corrections.items() if name_key(ocr)}
+        by_key = {
+            name_key(ocr): _resolve_correction_chain(correct, corrections)
+            for ocr, correct in corrections.items()
+            if name_key(ocr)
+        }
         if key in by_key:
             return by_key[key].strip()
 
@@ -277,7 +299,7 @@ def resolve_ocr_name(raw: str, corrections: dict[str, str]) -> str:
                 continue
             s = SequenceMatcher(None, key, ocr_k).ratio()
             if s > best_s:
-                best_s, best_correct = s, correct
+                best_s, best_correct = s, _resolve_correction_chain(correct, corrections)
         if best_s >= CORRECTION_FUZZY_THRESHOLD and best_correct:
             return best_correct.strip()
 

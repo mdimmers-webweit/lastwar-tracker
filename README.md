@@ -227,6 +227,7 @@ python3 lastwar_analyze.py --mode members      # 'DawN - Base' pflegen (aus Kill
 python3 lastwar_analyze.py --mode kills
 python3 lastwar_analyze.py --mode donations
 python3 lastwar_analyze.py --mode vs
+python3 lastwar_analyze.py --mode season     # Saisonbeitrags-Tabs
 python3 lastwar_analyze.py --mode ocr-issues   # OCR-Issues + Corrections-Tab
 python3 lastwar_analyze.py --mode sync-corrections  # Corrections aus Sheet -> JSON
 ```
@@ -243,7 +244,9 @@ in der Nacht um 01:00–02:00).
 | **VS** Di–Sa 02:55 | Tagesabschluss | Spieltag = Vortag → erfasst den fertigen Tag (z. B. Di 02:55 = Montag). Mo 02:55 entfällt (Spieltag Sonntag, kein VS). |
 | **Donations** So 03:05 / Di–Sa 03:05 | wie VS | Wochen- bzw. Tageswerte vor Reset |
 | **Kills** tägl. 04:10 | nach Reset | kein Wochen-Reset-Problem |
+| **Saisonbeiträge** tägl. 04:15 | nach Reset | Saisonale Gesamtrangliste der 4 Kategorien |
 | **Analyze** tägl. 04:30 | nach Captures | Sheets aktualisieren |
+| **Maintain** tägl. 04:50 | nach Analyze | Archiv, Dashboard, Saisonactivity |
 
 ```cron
 #@reboot sleep 30 && python3 ~/lastwar/lastwar_pi.py
@@ -252,7 +255,9 @@ in der Nacht um 01:00–02:00).
 55 2 * * 2-6 cd /home/admin/lastwar && python3 lastwar_capture.py --mode vs         >> cron.log 2>&1
 5  3 * * 2-6 cd /home/admin/lastwar && python3 lastwar_capture.py --mode donations  >> cron.log 2>&1
 10 4 * * *   cd /home/admin/lastwar && python3 lastwar_capture.py --mode kills      >> cron.log 2>&1
+15 4 * * *   cd /home/admin/lastwar && python3 lastwar_capture.py --mode season     >> cron.log 2>&1
 30 4 * * *   cd /home/admin/lastwar && python3 lastwar_analyze.py                   >> cron.log 2>&1
+50 4 * * *   cd /home/admin/lastwar && python3 lastwar_maintain.py                  >> cron.log 2>&1
 ```
 
 Logs landen in `capture.log`, `analyze.log` bzw. `cron.log` im Projekt-Root.

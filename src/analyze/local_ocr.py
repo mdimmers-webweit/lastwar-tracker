@@ -50,6 +50,10 @@ VALUE_X = (0.72, 0.99)
 NAME_X_VS        = (0.345, 0.72)
 VS_NAME_TOP_FRAC = 0.52
 
+# Saisonbeiträge: kein R-Badge, Name inkl. [Allianz]-Tag, Punkte vor den Rewards.
+NAME_X_SEASON  = (0.22, 0.58)
+VALUE_X_SEASON = (0.55, 0.78)
+
 SCAN_Y      = (0.185, 0.90)           # vertikaler Scanbereich (ohne Kopf/Tabs/Buttons)
                                       # 0.185 startet knapp unter dem Spaltenkopf (~0.16),
                                       # damit die Platz-1-Zeile (gold, ~0.20) nicht abgeschnitten wird
@@ -162,6 +166,35 @@ def _ocr_name(crop: Image.Image) -> str:
     return ""
 
 
+def _ocr_badge(crop: Image.Image) -> str:
+    """Liest das kleine R1–R5-Badge robust aus.
+
+    Die Badge-Zeichen sind deutlich kleiner als Name/Wert und sitzen auf einem
+    kontrastreichen Schild. Ein einziges 4x-binarisiertes OCR reicht hier nicht
+    zuverlässig; stattdessen werden mehrere Graustufen-/Binarisierungsvarianten
+    und PSMs probiert. Das erste exakte ``R[1-5]`` gewinnt.
+    """
+    g = crop.convert("L")
+    t = _otsu(g)
+    variants = [
+        g,
+        g.resize((g.width * 2, g.height * 2)),
+        g.resize((g.width * 3, g.height * 3)),
+        g.point(lambda p: 0 if p < t else 255),
+        _prep(crop),
+    ]
+    for img in variants:
+        for psm in (8, 7, 13, 6):
+            txt = pytesseract.image_to_string(
+                img,
+                config=f"--psm {psm} -c tessedit_char_whitelist=Rr12345",
+            ).upper().replace(" ", "")
+            m = re.search(r"R[1-5]", txt)
+            if m:
+                return m.group(0)
+    return ""
+
+
 def _detect_rows(img: Image.Image) -> list[tuple[int, int]]:
     """
     Findet je Karte ein Textzeilen-Band. Karten enthalten dunklen Inhalt
@@ -230,20 +263,23 @@ def extract_rows(image_path: str, kind: str) -> list[dict]:
             def crop(xr, top=ya, bot=yb):
                 return img.crop((int(w * xr[0]), top, int(w * xr[1]), bot))
 
-            value = _ocr_digits(crop(VALUE_X))
-            if kind == "vs":
+            if kind == "season":
+                value = _ocr_digits(crop(VALUE_X_SEASON))
+                name = _ocr_name(crop(NAME_X_SEASON))
+                name = re.sub(r"^\s*\[[^\]]*\]\s*", "", name).strip()
+            elif kind == "vs":
+                value = _ocr_digits(crop(VALUE_X))
                 # Nur obere Bandhälfte (Spielername), Allianzzeile darunter weglassen.
                 name_bot = ya + int((yb - ya) * VS_NAME_TOP_FRAC)
                 name = _ocr_name(crop(NAME_X_VS, bot=name_bot))
             else:
+                value = _ocr_digits(crop(VALUE_X))
                 name = _ocr_name(crop(NAME_X))
 
             # Rang wird nicht gelesen (große konturierte Ziffern unzuverlässig, downstream unnötig)
             row = {"rang": "", "name": name, "value": value, "alliance_rank": ""}
             if kind == "kills":
-                badge = _ocr(crop(BADGE_X), whitelist="R12345").upper().replace(" ", "")
-                m = re.search(r"R[1-5]", badge)
-                row["alliance_rank"] = m.group(0) if m else ""
+                row["alliance_rank"] = _ocr_badge(crop(BADGE_X))
             out.append(row)
         return out
 
@@ -321,6 +357,7 @@ def ocr_screens(screens: list[str], *, kind: str, value_field: str,
 
     collected  = []
     unclear    = []
+    rank_retry = []
     local_rows = 0
 
     for shot in screens:
@@ -332,6 +369,15 @@ def ocr_screens(screens: list[str], *, kind: str, value_field: str,
 
         if rows and is_clear(rows):
             good = _drop_out_of_order(complete_rows(rows))
+            needs_rank_retry = (
+                kind == "kills"
+                and want_alliance_rank
+                and good
+                and any(not r["alliance_rank"] for r in good)
+            )
+            if needs_rank_retry:
+                rank_retry.append(shot)
+                continue
             for r in good:
                 entry = {"rang": "", "name": r["name"], value_field: r["value"]}
                 if want_alliance_rank and r["alliance_rank"]:
@@ -341,11 +387,13 @@ def ocr_screens(screens: list[str], *, kind: str, value_field: str,
         else:
             unclear.append(shot)
 
-    log(f"Lokale OCR: {len(screens) - len(unclear)}/{len(screens)} Screens lokal "
-        f"({local_rows} Zeilen), {len(unclear)} an Vision")
+    log(f"Lokale OCR: {len(screens) - len(unclear) - len(rank_retry)}/{len(screens)} Screens lokal "
+        f"({local_rows} Zeilen), {len(unclear)} unklar, {len(rank_retry)} Badge-Retry an Vision")
 
     if unclear:
         collected.extend(vision_fn(unclear))
+    if rank_retry:
+        collected.extend(vision_fn(rank_retry))
 
     return collected
 

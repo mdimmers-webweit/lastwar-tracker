@@ -9,8 +9,9 @@ Modi:
   --mode kills       Nur Kills
   --mode donations   Nur Spende
   --mode vs          Nur VS (Mo–Sa)
+  --mode season      Nur Saisonbeiträge
   --mode pre-dawn    VS + Donations in einer Session (Cron 02:55)
-  --mode all         Kills + Donations + VS (Standard)
+  --mode all         Kills + Donations + VS + Saisonbeiträge (Standard)
 """
 
 import argparse
@@ -26,7 +27,7 @@ EXIT_NO_ADB = 2  # Tablet nicht per ADB erreichbar (z. B. nach Reboot WiFi-ADB a
 
 def main() -> int:
     p = argparse.ArgumentParser(description="Last War Capture")
-    p.add_argument("--mode", choices=["kills", "donations", "vs", "pre-dawn", "all"], default="all")
+    p.add_argument("--mode", choices=["kills", "donations", "vs", "season", "pre-dawn", "all"], default="all")
     p.add_argument("--debug",   action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--test-notify", action="store_true",
@@ -71,6 +72,12 @@ def main() -> int:
                 from src.capture.kills import capture_kills
                 log("=== Capture: Kills ===")
                 capture_kills(restart=first)
+                first = False
+
+            if args.mode in ("season", "all"):
+                from src.capture.season_contributions import capture_season_contributions
+                log("=== Capture: Saisonbeiträge ===")
+                capture_season_contributions(restart=first)
                 first = False
 
             if args.mode in ("vs", "pre-dawn", "all"):

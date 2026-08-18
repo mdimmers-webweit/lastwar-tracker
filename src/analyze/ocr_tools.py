@@ -61,7 +61,15 @@ def rebuild_ocr_issues_sheet() -> None:
 
     # Alle OCR-Namen sammeln: {ocr_name: {datum: count}}
     ocr_names: dict[str, dict[str, int]] = {}
-    prefixes = ["staerke_kills", "staerke_spende", "vs_rang"]
+    prefixes = [
+        "staerke_kills",
+        "staerke_spende",
+        "vs_rang",
+        "season_support",
+        "season_cleanup",
+        "season_conquest",
+        "season_defeat",
+    ]
 
     for prefix in prefixes:
         for path in list_result_files(prefix):

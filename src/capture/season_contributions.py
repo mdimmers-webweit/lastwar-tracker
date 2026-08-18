@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""src/capture/season_contributions.py — Saisonbeitrags-Ranglisten erfassen."""
+
+import glob
+import json
+import os
+import time
+from datetime import datetime
+
+from PIL import Image
+
+from src.capture.base import (
+    CAPTURE_DIR,
+    PACKAGE,
+    foreground_package,
+    game_date,
+    log,
+    press_back,
+    reset_list_to_top,
+    save_manifest,
+    screenshot_temp,
+    spiel_vorbereiten,
+    swipe,
+    tap,
+    capture_screenshots,
+)
+
+COORDS_ALLIANCE = (558, 724)
+COORDS_SEASON_CONTRIBUTIONS = (446, 744)
+COORDS_SEASON_TOTAL_TAB = (396, 146)
+
+SEASON_CATEGORIES = [
+    {
+        "key": "support",
+        "sheet": "Saison - Unterstützung",
+        "name": "Gegenseitige Unterstützung",
+        "ui_candidates": ((78, 103), (84, 103), (74, 103)),
+        "manifest_prefix": "season_support",
+    },
+    {
+        "key": "cleanup",
+        "sheet": "Saison - Aufräumen",
+        "name": "Aufräumen",
+        "ui_candidates": ((214, 103), (223, 103), (205, 103)),
+        "manifest_prefix": "season_cleanup",
+    },
+    {
+        "key": "conquest",
+        "sheet": "Saison - Eroberung",
+        "name": "Eroberung",
+        "ui_candidates": ((361, 103), (372, 103), (350, 103)),
+        "manifest_prefix": "season_conquest",
+    },
+    {
+        "key": "defeat",
+        "sheet": "Saison - Eliminierung",
+        "name": "Eliminierung",
+        "ui_candidates": ((511, 103), (522, 103), (500, 103)),
+        "manifest_prefix": "season_defeat",
+    },
+]
+
+MAX_CAPTURE_ATTEMPTS = 4
+SEASON_TOP_ORANGE_MIN = 2500
+SEASON_WHITE_TAB_MIN = 3500
+
+
+def _season_already_done(prefix: str, datum: str) -> bool:
+    for path in glob.glob(os.path.join(CAPTURE_DIR, "**", f"{prefix}_*.json"), recursive=True):
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            continue
+        if data.get("date") != datum or data.get("ocr_skipped"):
+            continue
+        if data.get("screens"):
+            return True
+    return False
+
+
+def _return_to_city(max_back: int = 5) -> None:
+    for _ in range(max_back):
+        if foreground_package() != PACKAGE:
+            break
+        press_back()
+        time.sleep(1.0)
+
+
+def _top_orange_count(img: Image.Image) -> int:
+    w, h = img.size
+    crop = img.crop((0, int(h * 0.07), w, int(h * 0.14))).convert("RGB")
+    count = 0
+    for r, g, b in crop.getdata():
+        if r > 180 and 70 < g < 170 and b < 90:
+            count += 1
+    return count
+
+
+def _white_subtab_count(img: Image.Image) -> int:
+    w, h = img.size
+    crop = img.crop((int(w * 0.54), int(h * 0.11), int(w * 0.82), int(h * 0.20))).convert("L")
+    return sum(1 for px in crop.getdata() if px > 220)
+
+
+def is_season_ranking_screen(image_path: str) -> bool:
+    with Image.open(image_path) as img:
+        img = img.convert("RGB")
+        return (
+            _top_orange_count(img) >= SEASON_TOP_ORANGE_MIN
+            and _white_subtab_count(img) >= SEASON_WHITE_TAB_MIN
+        )
+
+
+def _open_alliance_menu() -> bool:
+    log("→ Alliance")
+    tap(*COORDS_ALLIANCE)
+    time.sleep(3.5)
+    return foreground_package() == PACKAGE
+
+
+def _scroll_alliance_menu_to_season() -> None:
+    swipe(300, 820, 300, 360, 500)
+    time.sleep(2.0)
+
+
+def _open_season_contributions() -> bool:
+    if not _open_alliance_menu():
+        return False
+    _scroll_alliance_menu_to_season()
+    log("→ Season Contributions")
+    tap(*COORDS_SEASON_CONTRIBUTIONS)
+    time.sleep(4.0)
+    if foreground_package() != PACKAGE:
+        return False
+    log("→ Season Total Ranking")
+    tap(*COORDS_SEASON_TOTAL_TAB)
+    time.sleep(2.0)
+    if foreground_package() != PACKAGE:
+        return False
+    check = screenshot_temp("season_screen_check")
+    if is_season_ranking_screen(check):
+        log("Saisonbeitrags-Ranking bestätigt ✓")
+        return True
+    log("FEHLER: Saisonbeitrags-Ranking nicht erkannt")
+    _return_to_city()
+    return False
+
+
+def _select_category(category: dict) -> bool:
+    for idx, coords in enumerate(category["ui_candidates"], start=1):
+        log(f"→ {category['name']} Tab Kandidat {idx}/{len(category['ui_candidates'])} @ {coords}")
+        tap(*coords)
+        time.sleep(1.5)
+        if foreground_package() != PACKAGE:
+            return False
+        tap(*COORDS_SEASON_TOTAL_TAB)
+        time.sleep(1.2)
+        if foreground_package() != PACKAGE:
+            return False
+        check = screenshot_temp(f"season_{category['key']}_check")
+        if is_season_ranking_screen(check):
+            return True
+    log(f"FEHLER: {category['name']} Tab konnte nicht geöffnet werden")
+    return False
+
+
+def capture_season_contributions(restart: bool = True) -> list[str]:
+    datum = game_date()
+    wanted = [c for c in SEASON_CATEGORIES if not _season_already_done(c["manifest_prefix"], datum)]
+    if not wanted:
+        log(f"Saisonbeiträge für {datum} bereits erfasst ✓")
+        return []
+
+    manifests: list[str] = []
+    for attempt in range(1, MAX_CAPTURE_ATTEMPTS + 1):
+        remaining = [c for c in SEASON_CATEGORIES if not _season_already_done(c["manifest_prefix"], datum)]
+        if not remaining:
+            return manifests
+
+        force = restart or attempt > 1
+        if not spiel_vorbereiten(force_restart=force):
+            raise RuntimeError("Spiel konnte nicht vorbereitet werden")
+
+        log(f"Saisonbeiträge-Capture Versuch {attempt}/{MAX_CAPTURE_ATTEMPTS}")
+        if not _open_season_contributions():
+            log("Saisonbeiträge-Navigation fehlgeschlagen – neuer Versuch")
+            continue
+
+        crashed = False
+        for category in remaining:
+            if not _select_category(category):
+                crashed = True
+                break
+
+            reset_list_to_top(category["name"])
+            shots = capture_screenshots(
+                category["manifest_prefix"],
+                max_shots=30,
+                progress_threshold=10,
+            )
+            if not shots or not is_season_ranking_screen(shots[0]):
+                log(f"{category['name']}: erster Capture-Screen ist kein Saison-Ranking")
+                crashed = True
+                break
+            if foreground_package() != PACKAGE:
+                log(f"Spiel-Crash während Capture '{category['name']}' – neuer Versuch")
+                crashed = True
+                break
+
+            manifests.append(save_manifest({
+                "type": "season_contribution_ranking",
+                "workflow": category["manifest_prefix"],
+                "name": category["name"],
+                "sheet": category["sheet"],
+                "date": datum,
+                "captured_at": datetime.now().isoformat(),
+                "screens": shots,
+                "ocr_done": False,
+            }, category["manifest_prefix"]))
+
+        if crashed:
+            continue
+        return manifests
+
+    raise RuntimeError(
+        f"Saisonbeiträge-Capture nach {MAX_CAPTURE_ATTEMPTS} Versuchen fehlgeschlagen "
+        "(Navigation/Erkennung oder Spiel-Crash)"
+    )

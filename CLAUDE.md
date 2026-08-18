@@ -10,11 +10,11 @@ Immer aus dem Projekt-Root `~/lastwar` arbeiten (nicht aus `src/`).
 
 ```bash
 # Capture
-python3 lastwar_capture.py --mode all|kills|donations|vs|pre-dawn [--debug] [--dry-run]
+python3 lastwar_capture.py --mode all|kills|donations|vs|season|pre-dawn [--debug] [--dry-run]
 python3 lastwar_capture.py --test-notify
 
 # Analyze
-python3 lastwar_analyze.py --mode all|members|kills|donations|vs|ocr-issues|sync-corrections
+python3 lastwar_analyze.py --mode all|members|kills|donations|vs|season|ocr-issues|sync-corrections
 ```
 
 Abhängigkeiten: `pillow gspread google-auth anthropic pytesseract`, plus `adb` und `tesseract-ocr`.
@@ -26,7 +26,7 @@ Abhängigkeiten: `pillow gspread google-auth anthropic pytesseract`, plus `adb` 
 - `src/notify.py` — Mail/Telegram-Alerts bei ADB-/Capture-Fehlern
 - `scripts/adb_ensure.py` — ADB-Healthcheck
 
-Workflows: **Kills** (`staerke_kills`), **Donations** (`staerke_spende`), **VS** (`vs_rang`, Mo–Sa).
+Workflows: **Kills** (`staerke_kills`), **Donations** (`staerke_spende`), **VS** (`vs_rang`, Mo–Sa), **Saisonbeiträge** (`season_*`, 4 Kategorien).
 Mitgliederliste **`DawN - Base`** wird aus Kills fortgeschrieben (Active + neue Namen; nur Spalten A–C).
 
 ## Konventionen
