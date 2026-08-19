@@ -18,18 +18,27 @@ import sys
 import time
 import traceback
 
-from src.analyze.activity import activity_kpi, load_activity_inputs, season_activity
+from src.analyze.activity import (
+    activity_formula,
+    compute_vs_flags,
+    ensure_legend,
+    ensure_vs_flag_formatting,
+    load_vs_week,
+    saisonactivity_formula,
+    vs_helper_rows,
+)
 from src.analyze.base import (
     col_letter,
     get_or_create_worksheet,
     get_spreadsheet,
     log,
+    name_key,
     set_column_widths,
 )
 from src.analyze.donations import rebuild_spende_sheet
 from src.analyze.kills import rebuild_kills_sheet
 from src.analyze.ocr_tools import rebuild_corrections_sheet, rebuild_ocr_issues_sheet
-from src.analyze.season_contributions import rebuild_season_sheets
+from src.analyze.season_contributions import rebuild_season_sheets, rename_legacy_season_tabs
 from src.analyze.vs import rebuild_vs_sheet
 
 ARCHIVE_TAB = "Archiv"
@@ -176,12 +185,19 @@ def _rebuild_auto_tabs() -> None:
 
 
 def _refresh_dashboard() -> None:
+    rename_legacy_season_tabs()
     ws = get_or_create_worksheet("Dashboard")
     values = ws.get_all_values()
-    inputs = load_activity_inputs()
+    ensure_legend(ws)
+    vs_week = load_vs_week()
+    ws.update(
+        values=vs_helper_rows(vs_week),
+        range_name="P1:Q6",
+        value_input_option="USER_ENTERED",
+    )
+    vs_flags = compute_vs_flags()
     updates = []
     for r in range(2, len(values) + 1):
-        role = values[r - 1][0].strip() if len(values[r - 1]) > 0 else ""
         name = values[r - 1][1].strip() if len(values[r - 1]) > 1 else ""
         if not name:
             continue
@@ -208,44 +224,26 @@ def _refresh_dashboard() -> None:
             f'INDEX(FILTER(Kills!B:ZZ;Kills!A:A=B{r});1;MATCH(2;1/(Kills!B$1:ZZ$1<>""))-1);'
             '"+0,0%;-0,0%;0,0%");"")'
         )
-        saison = season_activity(role, name, inputs)
-        kpi = activity_kpi(role, name, inputs)
+        mk = name_key(name)
+        flag_val = vs_flags.get(mk, "") if mk else ""
         updates.append({
             "range": f"D{r}:G{r}",
             "values": [[t1_formula, thp_formula, donations_formula, kills_formula]],
         })
         updates.append({
-            "range": f"K{r}:L{r}",
-            "values": [[saison, kpi]],
+            "range": f"K{r}:M{r}",
+            "values": [[saisonactivity_formula(r), activity_formula(r), flag_val]],
         })
     if updates:
         ws.batch_update(updates, value_input_option="USER_ENTERED")
         time.sleep(1)
     ws.update(
-        values=[["Saisonactivity", "Aktivität"]],
-        range_name="K1:L1",
+        values=[["Season Activity", "Activity", "VS Flag"]],
+        range_name="K1:M1",
         value_input_option="USER_ENTERED",
     )
-    ws.batch_clear(["M1:M20"])
-    ws.update(
-        values=[
-            ["Legende", "Wert"],
-            ["KPI Kills", "15%"],
-            ["KPI Spende", "20%"],
-            ["KPI Saison", "35%"],
-            ["KPI VS", "30%"],
-            ["VS täglich inkl. Fr–Sa", "7,2 Mio = 100%"],
-            ["Saison Unterstützung", "20%"],
-            ["Saison Aufräumen", "20%"],
-            ["Saison Eroberung", "30%"],
-            ["Saison Eliminierung", "30%"],
-            ["R4/R5 Bonus", "KPI × 1,30"],
-        ],
-        range_name="N1:O11",
-        value_input_option="USER_ENTERED",
-    )
-    ws.batch_clear(["N12:O12"])
-    set_column_widths(ws, [90, 180, 70, 90, 110, 90, 80, 80, 80, 80, 110, 110])
+    set_column_widths(ws, [90, 180, 70, 90, 110, 90, 80, 80, 80, 80, 110, 110, 100])
+    ensure_vs_flag_formatting(ws, len(values))
     try:
         get_spreadsheet().batch_update({"requests": [{
             "repeatCell": {
@@ -264,7 +262,7 @@ def _refresh_dashboard() -> None:
         }]})
     except Exception as exc:
         log(f"Dashboard Prozentformat fehlgeschlagen: {exc}")
-    log("Dashboard inkl. Saisonactivity und Aktivität aktualisiert")
+    log("Dashboard formulas including Season Activity and Activity updated")
 
 
 def main() -> int:

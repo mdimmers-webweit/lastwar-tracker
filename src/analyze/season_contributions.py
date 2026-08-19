@@ -15,6 +15,7 @@ from src.analyze.base import (
     col_letter,
     format_header,
     get_or_create_worksheet,
+    get_spreadsheet,
     load_name_corrections,
     load_result,
     log,
@@ -35,28 +36,56 @@ SEASON_CATEGORIES = [
     {
         "key": "support",
         "workflow": "season_support",
-        "tab": "Saison - Unterstützung",
+        "tab": "Season - Mutual Assistance",
         "label": "Mutual Assistance",
+        "weight": 0.20,
     },
     {
         "key": "cleanup",
         "workflow": "season_cleanup",
-        "tab": "Saison - Aufräumen",
+        "tab": "Season - Clean Up",
         "label": "Clean Up",
+        "weight": 0.20,
     },
     {
         "key": "conquest",
         "workflow": "season_conquest",
-        "tab": "Saison - Eroberung",
+        "tab": "Season - Conquest",
         "label": "Conquest",
+        "weight": 0.30,
     },
     {
         "key": "defeat",
         "workflow": "season_defeat",
-        "tab": "Saison - Eliminierung",
+        "tab": "Season - Defeat",
         "label": "Defeat",
+        "weight": 0.30,
     },
 ]
+
+SEASON_TAB_RENAMES = {
+    "Saison - Unterstützung": "Season - Mutual Assistance",
+    "Saison - Aufräumen": "Season - Clean Up",
+    "Saison - Eroberung": "Season - Conquest",
+    "Saison - Eliminierung": "Season - Defeat",
+}
+
+
+def rename_legacy_season_tabs() -> None:
+    """Rename German season tabs in place so existing data and formulas stay intact."""
+    spreadsheet = get_spreadsheet()
+    titles = {ws.title for ws in spreadsheet.worksheets()}
+    for old, new in SEASON_TAB_RENAMES.items():
+        if old not in titles:
+            continue
+        if new in titles:
+            log(f"Season tab '{new}' already exists – leaving '{old}' unchanged")
+            continue
+        spreadsheet.worksheet(old).update_title(new)
+        titles.discard(old)
+        titles.add(new)
+        time.sleep(1)
+        log(f"Renamed tab '{old}' → '{new}'")
 
 
 def _name_key(name: str) -> str:
@@ -224,6 +253,7 @@ def _build_tab(category: dict, corrections: dict, member_names: list[str], membe
 
 
 def rebuild_season_sheets() -> None:
+    rename_legacy_season_tabs()
     run_pending_ocr()
     corrections = load_name_corrections()
     member_names, member_row, _roles = read_members_base()

@@ -24,12 +24,13 @@ from src.analyze.base import (
     MEMBER_NAME_REF,     match_ocr_to_member,
     format_header, set_column_widths, apply_number_format, cell_int, col_letter, log,
 )
+from src.analyze.activity import (
+    VS_DAILY_MIN, VS_SAVE_MIN, fetch_dawn_daily_config, load_vs_week, vs_weeks_index,
+)
 from src.analyze.local_ocr import ocr_screens
 from src.capture.base import CAPTURE_DIR, parse_berlin_time, vs_capture_valid
 
 VS_TAB      = "VS"
-
-VS_THRESHOLD = 7_200_000
 
 # Aktive Mitglieder, die an einem Tag fehlen dürfen (Allianz verlassen o. Ä.).
 # Mehr fehlende → unvollständiger Capture (Scroll zu früh gestoppt).
@@ -310,11 +311,29 @@ def rebuild_vs_sheet() -> None:
     hide_cols = [3 + j for j, d in enumerate(dates_desc) if d not in cur_week_dates]
     _set_columns_hidden(ws, total_cols=len(headers), hide_cols=hide_cols)
 
-    # Rote Markierung für Werte unter Threshold – nur die SICHTBAREN Spalten
-    # (Latest, Weekly Avg + aktuelle Tagesspalten). Das hält den Batch klein und
-    # zuverlässig; ausgeblendete Historie braucht keine Färbung.
+    # Dynamische Threshold-Färbung: Save Mo–Do 3.6M, Fr/Sa + Push 7.2M
+    try:
+        dawn_cfg = fetch_dawn_daily_config()
+        weeks = vs_weeks_index(dawn_cfg)
+    except Exception as exc:
+        log(f"VS threshold: config fetch failed ({exc}), using 7.2M for all")
+        weeks = {}
+
+    day_thresholds: dict[str, int] = {}
+    for d_str in dates:
+        day = date.fromisoformat(d_str)
+        if day.weekday() == 6:
+            day_thresholds[d_str] = 0
+            continue
+        iso = day.isocalendar()
+        week_mode = weeks.get((iso.year, iso.week), {}).get("mode", "push")
+        if day.weekday() >= 4 or week_mode == "push":
+            day_thresholds[d_str] = VS_DAILY_MIN
+        else:
+            day_thresholds[d_str] = VS_SAVE_MIN
+
     color_cols = [1, 2] + [3 + j for j, d in enumerate(dates_desc) if d in cur_week_dates]
-    _apply_threshold_colors(ws, all_rows, color_cols)
+    _apply_threshold_colors(ws, all_rows, color_cols, dates_desc, day_thresholds)
 
     log(f"VS Sheet aufgebaut: {len(rows_data)} Spieler, "
         f"{len(dates)} Tagesspalten ({len(cur_week_dates)} aktuelle Woche sichtbar)")
@@ -365,19 +384,30 @@ def _set_columns_hidden(ws, total_cols: int, hide_cols: list[int]) -> None:
         log(f"Spalten ausblenden fehlgeschlagen: {e}")
 
 
-def _apply_threshold_colors(ws, all_rows: list, color_cols: list[int]) -> None:
-    """Färbt die Zellen in ``color_cols`` (0-basiert) rot, wenn VS-Punkte
-    < VS_THRESHOLD (inkl. 0), sonst weiß.
+def _apply_threshold_colors(
+    ws,
+    all_rows: list,
+    color_cols: list[int],
+    dates_desc: list[str],
+    day_thresholds: dict[str, int],
+) -> None:
+    """Color cells red when VS points are below the dynamic per-day threshold.
 
-    Setzt zuerst den gesamten Wertebereich auf weiß zurück (entfernt veraltete
-    Farben aus früheren Läufen, da ``ws.clear()`` nur Werte, nicht Formate löscht)
-    und färbt dann gezielt nur die übergebenen – sichtbaren – Spalten."""
-    sp       = get_spreadsheet()
+    Latest (col 1) and Weekly Avg (col 2) use the lowest non-zero threshold
+    of the current week as reference. Date columns use their own day threshold."""
+    sp = get_spreadsheet()
     sheet_id = ws._properties["sheetId"]
-    n_rows   = len(all_rows)
+    n_rows = len(all_rows)
     if n_rows < 2 or not color_cols:
         return
     max_col = max(len(r) for r in all_rows)
+
+    col_to_date = {}
+    for j, d in enumerate(dates_desc):
+        col_to_date[3 + j] = d
+
+    non_zero = [t for t in day_thresholds.values() if t > 0]
+    summary_threshold = min(non_zero) if non_zero else VS_DAILY_MIN
 
     requests = [{
         "repeatCell": {
@@ -399,7 +429,14 @@ def _apply_threshold_colors(ws, all_rows: list, color_cols: list[int]) -> None:
             if str(val_str).startswith("="):
                 continue
             val = cell_int(val_str)
-            if val < VS_THRESHOLD:
+            d_str = col_to_date.get(col_idx)
+            if d_str:
+                threshold = day_thresholds.get(d_str, VS_DAILY_MIN)
+            else:
+                threshold = summary_threshold
+            if threshold <= 0:
+                continue
+            if val < threshold:
                 requests.append({
                     "repeatCell": {
                         "range": {
