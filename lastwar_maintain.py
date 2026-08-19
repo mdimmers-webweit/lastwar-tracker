@@ -43,13 +43,43 @@ from src.analyze.vs import rebuild_vs_sheet
 
 ARCHIVE_TAB = "Archiv"
 BASE_TAB = "DawN - Base"
-REMOVE_INACTIVE_SKIP_TABS = {ARCHIVE_TAB, "Name Corrections", "OCR Issues"}
+REMOVE_INACTIVE_SKIP_TABS = {
+    ARCHIVE_TAB,
+    "Name Corrections",
+    "OCR Issues",
+    "CS - Master",
+    "DS - Master",
+    "CS - History",
+    "DS - History",
+    "CS - Statistics",
+    "DS - Statistics",
+    "Events",
+    "Train",
+    "Responsibilities",
+    "T1 - Squad",
+    "THP",
+}
 ORPHAN_NAME_COL_BY_TAB = {
     "T1 - Squad": 1,
     "THP": 2,
-    "CS - Master": 1,
-    "DS - Master": 1,
 }
+
+CS_DS_MASTER_TABS = ("CS - Master", "DS - Master")
+CS_DS_MASTER_HEADER = [
+    "Name", "Role", "THP", "Preferred Team", "Preferred Slot",
+    "Request", "Registered", "Played", "Comment",
+]
+CS_DS_MASTER_FORMULAS = [
+    '=FILTER(Dashboard!B2:B;Dashboard!B2:B<>"")',
+    '=ARRAYFORMULA(IF(A2:A="";"";IFERROR(VLOOKUP(A2:A;{Dashboard!B:B\\Dashboard!A:A};2;FALSE);"")))',
+    '=ARRAYFORMULA(IF(A2:A="";"";IFERROR(VLOOKUP(A2:A;Dashboard!B:E;4;FALSE);"")))',
+    "",
+    "",
+    '=ARRAYFORMULA(IF(A2:A="";"";"No"))',
+    '=ARRAYFORMULA(IF(A2:A="";"";"No"))',
+    "",
+    "",
+]
 
 
 def _sheet_col(n: int) -> str:
@@ -263,6 +293,28 @@ def _refresh_dashboard() -> None:
     except Exception as exc:
         log(f"Dashboard Prozentformat fehlgeschlagen: {exc}")
     log("Dashboard formulas including Season Activity and Activity updated")
+
+
+def restore_cs_ds_master() -> None:
+    """Rebuild CS/DS Master array formulas after spill damage from maintain."""
+    sp = get_spreadsheet()
+    for tab in CS_DS_MASTER_TABS:
+        ws = sp.worksheet(tab)
+        ws.batch_clear(["A2:I500"])
+        time.sleep(0.5)
+        ws.update(
+            values=[CS_DS_MASTER_HEADER],
+            range_name="A1:I1",
+            value_input_option="RAW",
+        )
+        ws.update(
+            values=[CS_DS_MASTER_FORMULAS],
+            range_name="A2:I2",
+            value_input_option="USER_ENTERED",
+        )
+        time.sleep(1)
+        vals = ws.get("A2:C5")
+        log(f"{tab} restored: sample names {vals[:3]}")
 
 
 def main() -> int:
