@@ -258,6 +258,13 @@ in der Nacht um 01:00–02:00).
 15 4 * * *   cd /home/admin/lastwar && python3 lastwar_capture.py --mode season     >> cron.log 2>&1
 30 4 * * *   cd /home/admin/lastwar && python3 lastwar_analyze.py                   >> cron.log 2>&1
 50 4 * * *   cd /home/admin/lastwar && python3 lastwar_maintain.py                  >> cron.log 2>&1
+# THP Drive: neue DS-THP-KW* prüfen (alle 3 Std.)
+20 */3 * * * cd /home/admin/lastwar && python3 lastwar_analyze.py --mode thp       >> cron.log 2>&1
 ```
 
 Logs landen in `capture.log`, `analyze.log` bzw. `cron.log` im Projekt-Root.
+
+### THP aus Google Drive
+
+Screenshots liegen unter dem freigegebenen Ordner `Screens` als `DS-THP-KW NN`.  
+`python3 lastwar_analyze.py --mode thp` prüft auf neue/geänderte KW-Ordner, OCR’t Name + Gesamtkampfkraft und schreibt Spalten `KW N` in den Tab **THP**. Namen werden über *Name Corrections* und `DawN - Base` normalisiert.

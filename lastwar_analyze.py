@@ -9,7 +9,8 @@ Modi:
   --mode members   Members Sheet (aus Kills-OCR)
   --mode kills     OCR + Kills Sheet
   --mode season    OCR + Saisonbeitrags-Tabs
-  --mode all       Alles (Standard)
+  --mode thp       DS-THP aus Google Drive (neue KW)
+  --mode all       Alles außer thp (Standard)
 """
 
 import argparse
@@ -21,7 +22,26 @@ from src.analyze.base import log
 
 def main() -> int:
     p = argparse.ArgumentParser(description="Last War Analyze")
-    p.add_argument("--mode", choices=["members", "kills", "donations", "vs", "season", "ocr-issues", "sync-corrections", "all"], default="all")
+    p.add_argument(
+        "--mode",
+        choices=[
+            "members", "kills", "donations", "vs", "season",
+            "thp", "ocr-issues", "sync-corrections", "all",
+        ],
+        default="all",
+    )
+    p.add_argument(
+        "--week",
+        type=int,
+        action="append",
+        dest="weeks",
+        help="Nur für --mode thp: ISO-KW (mehrfach möglich)",
+    )
+    p.add_argument(
+        "--force",
+        action="store_true",
+        help="OCR-Cache für --mode thp ignorieren",
+    )
     args = p.parse_args()
 
     try:
@@ -49,6 +69,11 @@ def main() -> int:
             from src.analyze.season_contributions import rebuild_season_sheets
             log("=== Analyze: Saisonbeiträge ===")
             rebuild_season_sheets()
+
+        if args.mode == "thp":
+            from src.analyze.thp_drive import rebuild_thp_from_drive
+            log("=== Analyze: THP (Drive DS-THP-KW) ===")
+            rebuild_thp_from_drive(weeks=args.weeks, force=args.force)
 
         if args.mode in ("ocr-issues", "all"):
             from src.analyze.ocr_tools import rebuild_ocr_issues_sheet, rebuild_corrections_sheet

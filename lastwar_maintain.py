@@ -39,6 +39,7 @@ from src.analyze.donations import rebuild_spende_sheet
 from src.analyze.kills import rebuild_kills_sheet
 from src.analyze.ocr_tools import rebuild_corrections_sheet, rebuild_ocr_issues_sheet
 from src.analyze.season_contributions import rebuild_season_sheets, rename_legacy_season_tabs
+from src.analyze.thp_drive import ensure_ds_master_latest_thp
 from src.analyze.vs import rebuild_vs_sheet
 
 ARCHIVE_TAB = "Archiv"
@@ -315,6 +316,7 @@ def restore_cs_ds_master() -> None:
         time.sleep(1)
         vals = ws.get("A2:C5")
         log(f"{tab} restored: sample names {vals[:3]}")
+    ensure_ds_master_latest_thp()
 
 
 def main() -> int:
@@ -325,6 +327,7 @@ def main() -> int:
         _rebuild_auto_tabs()
         _clear_orphan_rows()
         _refresh_dashboard()
+        ensure_ds_master_latest_thp()
         log("Maintain abgeschlossen ✓")
         return 0
     except Exception as exc:
