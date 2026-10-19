@@ -3,7 +3,7 @@
 
 """src/analyze/activity.py — Aktivitäts-KPI aus VS, Saison, Kills und Spende.
 
-Gewichte und VS-Schwelle kommen aus der Dashboard-Legende (Spalten N:O).
+Gewichte und VS-Schwellen kommen aus dem Sheet-Tab „Config“ (Spalten A:B).
 Der R4/R5-Bonus bleibt fest im Code.
 """
 
@@ -11,9 +11,18 @@ import json
 import re
 import urllib.request
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from src.analyze.base import get_or_create_worksheet, get_spreadsheet, log, name_key
+from src.analyze.base import (
+    get_or_create_worksheet,
+    get_spreadsheet,
+    log,
+    name_key,
+    read_members_base,
+)
+
+CONFIG_TAB = "Config"
 from src.analyze.season_contributions import SEASON_CATEGORIES
 
 LEADERSHIP_ROLES = {"R4", "R5"}
@@ -27,9 +36,14 @@ KPI_WEIGHT_SEASON = 0.35
 KPI_WEIGHT_VS = 0.30
 
 VS_DAILY_MIN = 7_200_000
-VS_SAVE_MIN = 3_600_000
+# Save-Wochen: dieselbe Tagesquote wie Push — fest 7.2M, kein 3.6M.
+VS_SAVE_MIN = 7_200_000
+# Legacy: früher Save-„Outlier“-Cap (12M). Nicht mehr genutzt / nicht anzeigen.
 VS_OUTLIER_MAX = 12_000_000
 VS_WEEK_CONFIG_URL = "https://lastwar-dawn-important-links.pages.dev/config.json"
+VS_WEEKS_LOCAL = (
+    Path(__file__).resolve().parents[2] / "dawn-dashboard" / "data" / "vs_weeks.json"
+)
 
 SEASON_SHEETS = {cat["tab"]: cat["weight"] for cat in SEASON_CATEGORIES}
 
@@ -40,7 +54,6 @@ LEGEND_ITEMS = [
     ("KPI VS", "weight_vs", KPI_WEIGHT_VS, "percent"),
     ("VS min (Fri–Sat / Push)", "vs_min_daily", VS_DAILY_MIN, "points"),
     ("VS min (Save Mon–Thu)", "vs_min_save", VS_SAVE_MIN, "points"),
-    ("VS outlier max", "vs_outlier_max", VS_OUTLIER_MAX, "points"),
     ("Season Mutual Assistance", "season_support", 0.20, "percent"),
     ("Season Clean Up", "season_cleanup", 0.20, "percent"),
     ("Season Conquest", "season_conquest", 0.30, "percent"),
@@ -118,21 +131,112 @@ def _legend_key_for_label(label: str) -> str | None:
     return LEGEND_LABEL_ALIASES.get(key)
 
 
-def _legend_values_by_key(dashboard_rows: list[list[str]]) -> dict[str, str]:
+def _legend_values_by_key(rows: list[list[str]]) -> dict[str, str]:
     mapped: dict[str, str] = {}
-    for row in dashboard_rows:
-        if len(row) < 15:
-            continue
-        item_key = _legend_key_for_label(row[13].strip())
-        if item_key:
-            mapped[item_key] = row[14].strip()
+    for row in rows:
+        if len(row) >= 2:
+            label = row[0].strip()
+            if label and label.lower() not in ("legend", "value"):
+                item_key = _legend_key_for_label(label)
+                if item_key:
+                    mapped[item_key] = row[1].strip()
+        if len(row) >= 15:
+            item_key = _legend_key_for_label(row[13].strip())
+            if item_key:
+                mapped[item_key] = row[14].strip()
     return mapped
 
 
-def _read_legend_config(dashboard_rows: list[list[str]] | None = None) -> dict:
-    if dashboard_rows is None:
-        dashboard_rows = get_or_create_worksheet("Dashboard").get_all_values()
-    mapped = _legend_values_by_key(dashboard_rows)
+def _config_has_legend_rows(values: list[list[str]]) -> bool:
+    for row in values:
+        if len(row) >= 2 and _legend_key_for_label(row[0].strip()):
+            return True
+    return False
+
+
+def _legend_rows_from_mapped(mapped: dict[str, str]) -> list[list]:
+    rows_out = [["Legend", "Value"]]
+    for label, key, default, kind in LEGEND_ITEMS:
+        # VS-Tagesquote ist fest 7.2M (Push-Basis und Save) — Sheet darf nicht
+        # alte 3.6M / 12M-Werte wiederbeleben.
+        if key in ("vs_min_daily", "vs_min_save"):
+            rows_out.append([label, int(VS_DAILY_MIN)])
+            continue
+        existing = mapped.get(key, "")
+        if kind == "percent":
+            parsed = _parse_percent(existing)
+            value = parsed if parsed is not None else default
+        else:
+            parsed = _parse_points(existing)
+            if parsed is not None and parsed < 100_000:
+                parsed = None
+            value = parsed if parsed is not None else int(default)
+        rows_out.append([label, value])
+    rows_out.append([LEADERSHIP_LABEL, LEADERSHIP_VALUE])
+    return rows_out
+
+
+def _apply_config_legend_formatting(ws) -> None:
+    try:
+        sheet_id = ws._properties["sheetId"]
+        get_spreadsheet().batch_update({"requests": [
+            {
+                "repeatCell": {
+                    "range": {
+                        "sheetId": sheet_id,
+                        "startRowIndex": 1, "endRowIndex": 5,
+                        "startColumnIndex": 1, "endColumnIndex": 2,
+                    },
+                    "cell": {"userEnteredFormat": {
+                        "numberFormat": {"type": "PERCENT", "pattern": "0%"},
+                    }},
+                    "fields": "userEnteredFormat.numberFormat",
+                }
+            },
+            {
+                "repeatCell": {
+                    "range": {
+                        "sheetId": sheet_id,
+                        "startRowIndex": 5, "endRowIndex": 7,
+                        "startColumnIndex": 1, "endColumnIndex": 2,
+                    },
+                    "cell": {"userEnteredFormat": {
+                        "numberFormat": {"type": "NUMBER", "pattern": "#,##0"},
+                    }},
+                    "fields": "userEnteredFormat.numberFormat",
+                }
+            },
+            {
+                "repeatCell": {
+                    "range": {
+                        "sheetId": sheet_id,
+                        "startRowIndex": 7, "endRowIndex": 11,
+                        "startColumnIndex": 1, "endColumnIndex": 2,
+                    },
+                    "cell": {"userEnteredFormat": {
+                        "numberFormat": {"type": "PERCENT", "pattern": "0%"},
+                    }},
+                    "fields": "userEnteredFormat.numberFormat",
+                }
+            },
+        ]})
+    except Exception as exc:
+        log(f"Config-Legend-Format fehlgeschlagen: {exc}")
+
+
+def load_config_rows() -> list[list[str]]:
+    ws = get_or_create_worksheet(CONFIG_TAB, rows=30, cols=4)
+    values = ws.get_all_values()
+    if not _config_has_legend_rows(values):
+        ensure_config_legend(ws)
+        values = ws.get_all_values()
+    return values
+
+
+def _read_legend_config(config_rows: list[list[str]] | None = None) -> dict:
+    if config_rows is None:
+        config_rows = load_config_rows()
+    mapped = _legend_values_by_key(config_rows)
     config = {
         "weight_kills": KPI_WEIGHT_KILLS,
         "weight_donations": KPI_WEIGHT_DONATIONS,
@@ -140,13 +244,15 @@ def _read_legend_config(dashboard_rows: list[list[str]] | None = None) -> dict:
         "weight_vs": KPI_WEIGHT_VS,
         "vs_min_daily": VS_DAILY_MIN,
         "vs_min_save": VS_SAVE_MIN,
-        "vs_outlier_max": VS_OUTLIER_MAX,
         "season_support": 0.20,
         "season_cleanup": 0.20,
         "season_conquest": 0.30,
         "season_defeat": 0.30,
     }
     for label, key, default, kind in LEGEND_ITEMS:
+        if key in ("vs_min_daily", "vs_min_save"):
+            config[key] = int(VS_DAILY_MIN)
+            continue
         raw = mapped.get(key, "")
         parsed = _parse_percent(raw) if kind == "percent" else _parse_points(raw)
         if kind == "points" and parsed is not None and parsed < 100_000:
@@ -160,74 +266,25 @@ def _read_legend_config(dashboard_rows: list[list[str]] | None = None) -> dict:
     return config
 
 
-def ensure_legend(ws) -> None:
-    """Writes legend labels and defaults. Values in O stay editable, matched by label."""
+def ensure_config_legend(ws=None) -> None:
+    """Schreibt KPI-Legende nach Config A:B; bestehende Werte bleiben per Label erhalten."""
+    if ws is None:
+        ws = get_or_create_worksheet(CONFIG_TAB, rows=30, cols=4)
     values = ws.get_all_values()
     mapped = _legend_values_by_key(values)
-    rows_out = [["Legend", "Value"]]
-    for label, key, default, kind in LEGEND_ITEMS:
-        existing = mapped.get(key, "")
-        if kind == "percent":
-            parsed = _parse_percent(existing)
-            value = parsed if parsed is not None else default
-        else:
-            parsed = _parse_points(existing)
-            if parsed is not None and parsed < 100_000:
-                parsed = None
-            value = parsed if parsed is not None else int(default)
-        rows_out.append([label, value])
-    rows_out.append([LEADERSHIP_LABEL, LEADERSHIP_VALUE])
+    rows_out = _legend_rows_from_mapped(mapped)
     ws.update(
         values=rows_out,
-        range_name=f"N1:O{len(rows_out)}",
+        range_name=f"A1:B{len(rows_out)}",
         value_input_option="USER_ENTERED",
     )
-    ws.batch_clear([f"N{len(rows_out) + 1}:O{len(rows_out) + 2}"])
-    try:
-        sheet_id = ws._properties["sheetId"]
-        get_spreadsheet().batch_update({"requests": [
-            {
-                "repeatCell": {
-                    "range": {
-                        "sheetId": sheet_id,
-                        "startRowIndex": 1, "endRowIndex": 5,
-                        "startColumnIndex": 14, "endColumnIndex": 15,
-                    },
-                    "cell": {"userEnteredFormat": {
-                        "numberFormat": {"type": "PERCENT", "pattern": "0%"},
-                    }},
-                    "fields": "userEnteredFormat.numberFormat",
-                }
-            },
-            {
-                "repeatCell": {
-                    "range": {
-                        "sheetId": sheet_id,
-                        "startRowIndex": 5, "endRowIndex": 8,
-                        "startColumnIndex": 14, "endColumnIndex": 15,
-                    },
-                    "cell": {"userEnteredFormat": {
-                        "numberFormat": {"type": "NUMBER", "pattern": "#,##0"},
-                    }},
-                    "fields": "userEnteredFormat.numberFormat",
-                }
-            },
-            {
-                "repeatCell": {
-                    "range": {
-                        "sheetId": sheet_id,
-                        "startRowIndex": 8, "endRowIndex": 12,
-                        "startColumnIndex": 14, "endColumnIndex": 15,
-                    },
-                    "cell": {"userEnteredFormat": {
-                        "numberFormat": {"type": "PERCENT", "pattern": "0%"},
-                    }},
-                    "fields": "userEnteredFormat.numberFormat",
-                }
-            },
-        ]})
-    except Exception as exc:
-        log(f"Legend format failed: {exc}")
+    ws.batch_clear([f"A{len(rows_out) + 1}:B{len(rows_out) + 5}"])
+    _apply_config_legend_formatting(ws)
+
+
+def ensure_legend(ws=None) -> None:
+    """Legacy-Alias: schreibt nur noch in den Config-Tab (``ws`` wird ignoriert)."""
+    ensure_config_legend()
 
 
 def vs_helper_rows(vs_week: dict) -> list[list]:
@@ -236,8 +293,7 @@ def vs_helper_rows(vs_week: dict) -> list[list]:
         'IF(ISNUMBER(t);t;DATE(VALUE(LEFT(t;4));VALUE(MID(t;6;2));VALUE(RIGHT(t;2)))));"")'
     )
     mode = vs_week.get("mode") or "push"
-    week_max = int(vs_week.get("max") or VS_OUTLIER_MAX)
-    return [
+    rows = [
         ["KillsMaxGain", kills_max_gain_formula()],
         ["VSLastDate", last_date],
         ["VSWeekday", '=IF($Q$2="";"";WEEKDAY($Q$2;2))'],
@@ -246,8 +302,13 @@ def vs_helper_rows(vs_week: dict) -> list[list]:
             '=IF(OR($Q$3="";$Q$3=7);0;'
             'IF(OR($Q$3>=5;LOWER($Q$4)="push");$O$6;$O$7))'
         )],
-        ["VSWeekMax", week_max],
     ]
+    if mode == "push":
+        effective_min = int(vs_week.get("elevated_min") or VS_DAILY_MIN)
+        rows.append(["VSWeekMin", effective_min])
+    else:
+        rows.append(["VSWeekMin", int(VS_SAVE_MIN)])
+    return rows
 
 
 def compute_vs_flags() -> dict[str, str]:
@@ -293,18 +354,18 @@ def compute_vs_flags() -> dict[str, str]:
     except Exception:
         weeks = {}
 
+    legend = {"vs_min_daily": VS_DAILY_MIN, "vs_min_save": VS_SAVE_MIN}
     day_thresholds: list[tuple[int, int]] = []
     for d in cur_week_dates:
         iso = d.isocalendar()
-        week_mode = weeks.get((iso.year, iso.week), {}).get("mode", "push")
-        week_max = weeks.get((iso.year, iso.week), {}).get("max", VS_OUTLIER_MAX)
+        week_entry = weeks.get((iso.year, iso.week), {})
+        week_mode = week_entry.get("mode", "push")
         if d.weekday() == 6:
             day_thresholds.append((0, 0))
             continue
-        if d.weekday() >= 4 or week_mode == "push":
-            day_thresholds.append((VS_DAILY_MIN, 0))
-        else:
-            day_thresholds.append((VS_SAVE_MIN, week_max))
+        # Save und Push: nur Tagesminimum (Save fest 7.2M). Kein 12M-Outlier mehr.
+        min_req = _vs_min_for_day(d, week_mode, legend, week_entry)
+        day_thresholds.append((min_req, 0))
 
     flags: dict[str, str] = {}
     for row in all_vals[1:]:
@@ -572,12 +633,34 @@ def _vs_sheet_latest_date() -> date | None:
 
 
 def fetch_dawn_daily_config() -> dict:
+    if VS_WEEKS_LOCAL.is_file():
+        try:
+            local = json.loads(VS_WEEKS_LOCAL.read_text(encoding="utf-8"))
+            if local.get("vsWeeks"):
+                return local
+        except (OSError, json.JSONDecodeError) as exc:
+            log(f"Local vs_weeks.json unreadable ({exc}), trying Important Links URL")
     request = urllib.request.Request(
         VS_WEEK_CONFIG_URL,
         headers={"User-Agent": "lastwar-tracker"},
     )
     with urllib.request.urlopen(request, timeout=15) as resp:
         return json.loads(resp.read().decode())
+
+
+def _push_elevated_min(raw_max) -> int | None:
+    """Optional push minimum above vs_min_daily (JSON key ``max``, legacy name).
+
+    Ignore empty values and the old Save-outlier default 12M (never a push min).
+    """
+    if raw_max is None or raw_max == "":
+        return None
+    parsed = _parse_points(raw_max)
+    if parsed is None or parsed <= VS_DAILY_MIN:
+        return None
+    if parsed == VS_OUTLIER_MAX:
+        return None
+    return parsed
 
 
 def vs_weeks_index(cfg: dict) -> dict[tuple[int, int], dict]:
@@ -591,10 +674,11 @@ def vs_weeks_index(cfg: dict) -> dict[tuple[int, int], dict]:
         mode = str(item.get("mode") or "push").strip().lower()
         if mode not in ("save", "push"):
             mode = "push"
-        max_points = _parse_points(item.get("max")) or VS_OUTLIER_MAX
-        if max_points < 100_000:
-            max_points = VS_OUTLIER_MAX
-        out[(year, week)] = {"year": year, "week": week, "mode": mode, "max": max_points}
+        entry: dict = {"year": year, "week": week, "mode": mode}
+        if mode == "push":
+            entry["elevated_min"] = _push_elevated_min(item.get("max"))
+        # Save: Quote immer VS_SAVE_MIN (7.2M) — kein max/outlier.
+        out[(year, week)] = entry
     return out
 
 
@@ -605,7 +689,7 @@ def load_vs_week(for_date: date | None = None) -> dict:
         "year": iso.year,
         "week": iso.week,
         "mode": "push",
-        "max": VS_OUTLIER_MAX,
+        "elevated_min": None,
         "found": False,
     }
     try:
@@ -619,15 +703,29 @@ def load_vs_week(for_date: date | None = None) -> dict:
         return fallback
     found = dict(found)
     found["found"] = True
-    log(f"VS week {iso.year}-W{iso.week:02d}: {found['mode']} max={found['max']}")
+    if found["mode"] == "push":
+        eff = found.get("elevated_min") or VS_DAILY_MIN
+        log(f"VS week {iso.year}-W{iso.week:02d}: push min={eff}")
+    else:
+        log(f"VS week {iso.year}-W{iso.week:02d}: save min={VS_SAVE_MIN}")
     return found
 
 
-def _vs_min_for_day(day: date, week_mode: str, config: dict) -> int:
+def _vs_min_for_day(
+    day: date,
+    week_mode: str,
+    config: dict,
+    week_entry: dict | None = None,
+) -> int:
     if day.weekday() == 6:
         return 0
+    daily_min = int(config["vs_min_daily"])
     if day.weekday() >= 4 or week_mode == "push":
-        return int(config["vs_min_daily"])
+        if week_mode == "push":
+            elevated = (week_entry or {}).get("elevated_min")
+            if elevated and int(elevated) > daily_min:
+                return int(elevated)
+        return daily_min
     return int(config["vs_min_save"])
 
 
@@ -661,8 +759,9 @@ def _load_vs_week_scores(config: dict, weeks: dict[tuple[int, int], dict]) -> di
         day_scores: list[float] = []
         for col_idx, day in week_cols:
             iso = day.isocalendar()
-            week_mode = weeks.get((iso.year, iso.week), {}).get("mode", "push")
-            min_req = _vs_min_for_day(day, week_mode, config)
+            week_entry = weeks.get((iso.year, iso.week), {})
+            week_mode = week_entry.get("mode", "push")
+            min_req = _vs_min_for_day(day, week_mode, config, week_entry)
             if min_req <= 0:
                 continue
             points = _digits_int(row[col_idx]) if col_idx < len(row) else 0
@@ -703,9 +802,8 @@ def load_season_latest() -> tuple[dict[str, dict[str, int]], dict[str, int]]:
 
 
 def load_activity_inputs() -> dict:
-    dashboard_rows = get_or_create_worksheet("Dashboard").get_all_values()
-    config = _read_legend_config(dashboard_rows)
-    role_by_key = _role_by_key(dashboard_rows)
+    config = _read_legend_config()
+    _names, _row_of, role_by_key = read_members_base()
     season_latest, season_max = load_season_latest()
     kills, kills_max = _relative_to_max(_load_kills_weekly_gain())
     donations, donations_max = _relative_to_max(_load_named_latest("Donations", 1))

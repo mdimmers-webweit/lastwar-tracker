@@ -43,6 +43,7 @@ from src.analyze.base import (
     read_members_base,
     resolve_ocr_name,
     set_column_widths,
+    sheet_name_match_key_expr,
 )
 
 THP_TAB = "THP"
@@ -697,11 +698,12 @@ def ensure_ds_master_latest_thp() -> None:
         log("DS - Master THP: keine KW-Spalte im THP-Tab")
         return
     _col_idx, col, week = info
-    # VLOOKUP auf Name + feste letzte KW-Spalte (ARRAYFORMULA+MATCH würde sonst
-    # für alle Zeilen denselben Treffer liefern).
+    name_keys = sheet_name_match_key_expr("THP!$B$2:$B$500")
+    row_keys = sheet_name_match_key_expr("A2:A")
     formula = (
         f'=ARRAYFORMULA(IF(A2:A="";"";'
-        f'IFERROR(VLOOKUP(A2:A;{{THP!$B$2:$B$500\\THP!${col}$2:${col}$500}};2;FALSE);"")))'
+        f"IFNA(INDEX(THP!${col}$2:${col}$500;"
+        f"MATCH({row_keys};ARRAYFORMULA({name_keys});0));\"\")))"
     )
     ws = get_spreadsheet().worksheet("DS - Master")
     ws.update(

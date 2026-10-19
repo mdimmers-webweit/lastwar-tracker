@@ -14,10 +14,36 @@ Modi:
 """
 
 import argparse
+import subprocess
 import sys
 import traceback
+from pathlib import Path
 
 from src.analyze.base import log
+
+
+def _export_and_deploy_dashboard() -> None:
+    """Sheet-Snapshot nach Pages (/dashboard/) — nach Sheet-Updates."""
+    script = Path(__file__).resolve().parent / "scripts" / "deploy_dawn_dashboard.sh"
+    if not script.is_file():
+        log(f"Dashboard-Deploy fehlt: {script}")
+        return
+    log("Dashboard Export + Pages-Deploy …")
+    result = subprocess.run(
+        ["bash", str(script)],
+        cwd=str(script.parent.parent),
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    if result.stdout:
+        for line in result.stdout.strip().splitlines()[-12:]:
+            log(line)
+    if result.returncode != 0:
+        err = (result.stderr or result.stdout or "").strip()[-500:]
+        log(f"Dashboard-Deploy Fehler (exit {result.returncode}): {err}")
+        return
+    log("Dashboard Deploy ✓")
 
 
 def main() -> int:
@@ -74,6 +100,7 @@ def main() -> int:
             from src.analyze.thp_drive import rebuild_thp_from_drive
             log("=== Analyze: THP (Drive DS-THP-KW) ===")
             rebuild_thp_from_drive(weeks=args.weeks, force=args.force)
+            _export_and_deploy_dashboard()
 
         if args.mode in ("ocr-issues", "all"):
             from src.analyze.ocr_tools import rebuild_ocr_issues_sheet, rebuild_corrections_sheet
@@ -86,6 +113,8 @@ def main() -> int:
             log("=== Sync: Name Corrections ===")
             sync_corrections_from_sheet()
 
+        # Nacht-Analyze (all): Deploy kommt über Maintain (~05:40).
+        # Einzelmodi außer thp: kein Deploy (Maintain/THP decken ab).
         return 0
 
     except Exception as e:

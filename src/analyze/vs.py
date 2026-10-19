@@ -25,7 +25,12 @@ from src.analyze.base import (
     format_header, set_column_widths, apply_number_format, cell_int, col_letter, log,
 )
 from src.analyze.activity import (
-    VS_DAILY_MIN, VS_SAVE_MIN, fetch_dawn_daily_config, load_vs_week, vs_weeks_index,
+    VS_DAILY_MIN,
+    VS_SAVE_MIN,
+    _vs_min_for_day,
+    fetch_dawn_daily_config,
+    load_vs_week,
+    vs_weeks_index,
 )
 from src.analyze.local_ocr import ocr_screens
 from src.analyze.vs_compare import rebuild_vs_compare_sheet
@@ -337,7 +342,7 @@ def rebuild_vs_sheet() -> None:
     hide_cols = [3 + j for j, d in enumerate(dates_desc) if d not in cur_week_dates]
     _set_columns_hidden(ws, total_cols=len(headers), hide_cols=hide_cols)
 
-    # Dynamische Threshold-Färbung: Save Mo–Do 3.6M, Fr/Sa + Push 7.2M
+    # Dynamische Threshold-Färbung: Save + Push-Basis 7.2M (Push optional höher)
     try:
         dawn_cfg = fetch_dawn_daily_config()
         weeks = vs_weeks_index(dawn_cfg)
@@ -345,6 +350,7 @@ def rebuild_vs_sheet() -> None:
         log(f"VS threshold: config fetch failed ({exc}), using 7.2M for all")
         weeks = {}
 
+    legend_cfg = {"vs_min_daily": VS_DAILY_MIN, "vs_min_save": VS_SAVE_MIN}
     day_thresholds: dict[str, int] = {}
     for d_str in dates:
         day = date.fromisoformat(d_str)
@@ -352,11 +358,9 @@ def rebuild_vs_sheet() -> None:
             day_thresholds[d_str] = 0
             continue
         iso = day.isocalendar()
-        week_mode = weeks.get((iso.year, iso.week), {}).get("mode", "push")
-        if day.weekday() >= 4 or week_mode == "push":
-            day_thresholds[d_str] = VS_DAILY_MIN
-        else:
-            day_thresholds[d_str] = VS_SAVE_MIN
+        week_entry = weeks.get((iso.year, iso.week), {})
+        week_mode = week_entry.get("mode", "push")
+        day_thresholds[d_str] = _vs_min_for_day(day, week_mode, legend_cfg, week_entry)
 
     color_cols = [1, 2] + [3 + j for j, d in enumerate(dates_desc) if d in cur_week_dates]
     _apply_threshold_colors(ws, all_rows, color_cols, dates_desc, day_thresholds)

@@ -11,39 +11,33 @@ Aufgaben:
   - "DawN - Base" ohne Leerzeilen kompakt neu schreiben
   - Abhaengige Auto-Tabs (Kills, Donations, VS, Saison, OCR Issues) neu aufbauen
   - Verwaiste Zeilen ohne Namen in ausgewaehlten Tabs entfernen
-  - Dashboard-Formeln und Saisonaktivitaet aktualisieren
+  - CS/DS-Master-Roster aus DawN - Base; DS-THP-Spalte aus THP-Tab
+  - Missing-Entries-Zaehler; verwaister Dashboard-Tab einmalig entfernen
 """
 
+import subprocess
 import sys
 import time
 import traceback
+from pathlib import Path
 
-from src.analyze.activity import (
-    activity_formula,
-    compute_vs_flags,
-    ensure_legend,
-    ensure_vs_flag_formatting,
-    load_vs_week,
-    saisonactivity_formula,
-    vs_helper_rows,
-)
 from src.analyze.base import (
     col_letter,
     get_or_create_worksheet,
     get_spreadsheet,
     log,
-    name_key,
-    set_column_widths,
+    sheet_name_match_key_expr as _name_match_key_expr,
 )
 from src.analyze.donations import rebuild_spende_sheet
 from src.analyze.kills import rebuild_kills_sheet
 from src.analyze.ocr_tools import rebuild_corrections_sheet, rebuild_ocr_issues_sheet
-from src.analyze.season_contributions import rebuild_season_sheets, rename_legacy_season_tabs
+from src.analyze.season_contributions import rebuild_season_sheets
 from src.analyze.thp_drive import ensure_ds_master_latest_thp
 from src.analyze.vs import rebuild_vs_sheet
 
 ARCHIVE_TAB = "Archiv"
 BASE_TAB = "DawN - Base"
+DASHBOARD_TAB = "Dashboard"
 REMOVE_INACTIVE_SKIP_TABS = {
     ARCHIVE_TAB,
     "Name Corrections",
@@ -59,6 +53,7 @@ REMOVE_INACTIVE_SKIP_TABS = {
     "Responsibilities",
     "T1 - Squad",
     "THP",
+    "Config",
 }
 ORPHAN_NAME_COL_BY_TAB = {
     "T1 - Squad": 1,
@@ -71,9 +66,12 @@ CS_DS_MASTER_HEADER = [
     "Request", "Registered", "Played", "Comment",
 ]
 CS_DS_MASTER_FORMULAS = [
-    '=FILTER(Dashboard!B2:B;Dashboard!B2:B<>"")',
-    '=ARRAYFORMULA(IF(A2:A="";"";IFERROR(VLOOKUP(A2:A;{Dashboard!B:B\\Dashboard!A:A};2;FALSE);"")))',
-    '=ARRAYFORMULA(IF(A2:A="";"";IFERROR(VLOOKUP(A2:A;Dashboard!B:E;4;FALSE);"")))',
+    f'=FILTER(\'{BASE_TAB}\'!B2:B;\'{BASE_TAB}\'!B2:B<>"")',
+    (
+        f'=ARRAYFORMULA(IF(A2:A="";"";IFERROR(VLOOKUP(A2:A;'
+        f'{{\'{BASE_TAB}\'!B:B\\\'{BASE_TAB}\'!A:A}};2;FALSE);"")))'
+    ),
+    "",
     "",
     "",
     '=ARRAYFORMULA(IF(A2:A="";"";"No"))',
@@ -107,6 +105,11 @@ def _archive_and_remove_inactive() -> set[str]:
             padded = row + [""] * (max_cols - len(row))
             inactive_rows.append((idx, padded))
             inactive_names.add(name)
+
+    # Keine Inaktiven: Archiv nicht anfassen (clear() wuerde sonst Historie loeschen).
+    if not inactive_rows:
+        log("Archiv: keine inaktiven Member – unveraendert")
+        return set()
 
     arch_ws = get_or_create_worksheet(
         ARCHIVE_TAB, rows=max(len(inactive_rows) + 10, 200), cols=max_cols + 2
@@ -215,89 +218,36 @@ def _rebuild_auto_tabs() -> None:
     rebuild_corrections_sheet()
 
 
-def _refresh_dashboard() -> None:
-    rename_legacy_season_tabs()
-    ws = get_or_create_worksheet("Dashboard")
-    values = ws.get_all_values()
-    ensure_legend(ws)
-    vs_week = load_vs_week()
-    ws.update(
-        values=vs_helper_rows(vs_week),
-        range_name="P1:Q6",
-        value_input_option="USER_ENTERED",
-    )
-    vs_flags = compute_vs_flags()
-    updates = []
-    for r in range(2, len(values) + 1):
-        name = values[r - 1][1].strip() if len(values[r - 1]) > 1 else ""
-        if not name:
-            continue
-        t1_formula = (
-            f'=IFNA(INDEX(\'T1 - Squad\'!$C$2:$ZZ$1003;'
-            f'MATCH(LOWER(REGEXREPLACE($B{r};"[^a-zA-Z0-9]";""));'
-            f'ARRAYFORMULA(LOWER(REGEXREPLACE(\'T1 - Squad\'!$A$2:$A$1003;"[^a-zA-Z0-9]";"")));0);'
-            f'MATCH(2;1/(\'T1 - Squad\'!$C$1:$ZZ$1<>"")));"")'
+def _ensure_missing_entries() -> None:
+    """Missing Entries: Anzahl Active ohne Treffer in T1 / THP / VS."""
+    ws = get_or_create_worksheet("Missing Entries", rows=10, cols=4)
+    headers = ["T1 - Squad", "THP", "VS"]
+
+    def _miss(target_name_range: str) -> str:
+        base_keys = _name_match_key_expr("'DawN - Base'!B2:B")
+        target_keys = _name_match_key_expr(target_name_range)
+        return (
+            "=SUMPRODUCT(("
+            "'DawN - Base'!C2:C=1)*"
+            "ISNA(MATCH("
+            f"{base_keys};"
+            f"ARRAYFORMULA({target_keys});0))"
+            ")"
         )
-        thp_formula = (
-            f'=IFNA(INDEX(THP!$C$2:$ZZ$997;'
-            f'MATCH(LOWER(REGEXREPLACE($B{r};"[^a-zA-Z0-9]";""));'
-            f'ARRAYFORMULA(LOWER(REGEXREPLACE(THP!$B$2:$B$997;"[^a-zA-Z0-9]";"")));0);'
-            f'MATCH(2;1/(THP!$C$1:$ZZ$1<>"")));"")'
-        )
-        donations_formula = (
-            f'=IFNA(INDEX(Donations!$B$2:$AAU$995;'
-            f'MATCH(LOWER(REGEXREPLACE($B{r};"[^a-zA-Z0-9]";""));'
-            f'ARRAYFORMULA(LOWER(REGEXREPLACE(Donations!$A$2:$A$995;"[^a-zA-Z0-9]";"")));0);1);"")'
-        )
-        kills_formula = (
-            f'=IFERROR(TEXT((INDEX(FILTER(Kills!B:ZZ;Kills!A:A=B{r});1;MATCH(2;1/(Kills!B$1:ZZ$1<>"")))-'
-            f'INDEX(FILTER(Kills!B:ZZ;Kills!A:A=B{r});1;MATCH(2;1/(Kills!B$1:ZZ$1<>""))-1))/'
-            f'INDEX(FILTER(Kills!B:ZZ;Kills!A:A=B{r});1;MATCH(2;1/(Kills!B$1:ZZ$1<>""))-1);'
-            '"+0,0%;-0,0%;0,0%");"")'
-        )
-        mk = name_key(name)
-        flag_val = vs_flags.get(mk, "") if mk else ""
-        updates.append({
-            "range": f"D{r}:G{r}",
-            "values": [[t1_formula, thp_formula, donations_formula, kills_formula]],
-        })
-        updates.append({
-            "range": f"K{r}:M{r}",
-            "values": [[saisonactivity_formula(r), activity_formula(r), flag_val]],
-        })
-    if updates:
-        ws.batch_update(updates, value_input_option="USER_ENTERED")
-        time.sleep(1)
-    ws.update(
-        values=[["Season Activity", "Activity", "VS Flag"]],
-        range_name="K1:M1",
-        value_input_option="USER_ENTERED",
-    )
-    set_column_widths(ws, [90, 180, 70, 90, 110, 90, 80, 80, 80, 80, 110, 110, 100])
-    ensure_vs_flag_formatting(ws, len(values))
-    try:
-        get_spreadsheet().batch_update({"requests": [{
-            "repeatCell": {
-                "range": {
-                    "sheetId": ws._properties["sheetId"],
-                    "startRowIndex": 1,
-                    "endRowIndex": len(values),
-                    "startColumnIndex": 10,
-                    "endColumnIndex": 12,
-                },
-                "cell": {"userEnteredFormat": {
-                    "numberFormat": {"type": "PERCENT", "pattern": "0.0%"},
-                }},
-                "fields": "userEnteredFormat.numberFormat",
-            }
-        }]})
-    except Exception as exc:
-        log(f"Dashboard Prozentformat fehlgeschlagen: {exc}")
-    log("Dashboard formulas including Season Activity and Activity updated")
+
+    formulas = [
+        _miss("'T1 - Squad'!A:A"),
+        _miss("THP!B:B"),
+        _miss("VS!A:A"),
+    ]
+    ws.update(values=[headers], range_name="A1:C1", value_input_option="RAW")
+    ws.update(values=[formulas], range_name="A2:C2", value_input_option="USER_ENTERED")
+    ws.batch_clear(["D1:D2"])
+    log("Missing Entries Formeln aktualisiert")
 
 
-def restore_cs_ds_master() -> None:
-    """Rebuild CS/DS Master array formulas after spill damage from maintain."""
+def _ensure_cs_ds_master_formulas() -> None:
+    """CS/DS Master: Namen/Rollen aus DawN - Base (THP-Spalte separat via THP-Tab)."""
     sp = get_spreadsheet()
     for tab in CS_DS_MASTER_TABS:
         ws = sp.worksheet(tab)
@@ -315,8 +265,19 @@ def restore_cs_ds_master() -> None:
         )
         time.sleep(1)
         vals = ws.get("A2:C5")
-        log(f"{tab} restored: sample names {vals[:3]}")
-    ensure_ds_master_latest_thp()
+        log(f"{tab} Roster-Formeln: sample {vals[:3]}")
+
+
+def _delete_dashboard_tab() -> None:
+    """Entfernt den live Dashboard-Tab (KPIs laufen ueber Export/Python, nicht Sheet)."""
+    sp = get_spreadsheet()
+    for ws in sp.worksheets():
+        if ws.title != DASHBOARD_TAB:
+            continue
+        sp.del_worksheet(ws)
+        log(f"Sheet-Tab „{DASHBOARD_TAB}“ geloescht")
+        return
+    log(f"Sheet-Tab „{DASHBOARD_TAB}“ nicht vorhanden")
 
 
 def main() -> int:
@@ -326,14 +287,41 @@ def main() -> int:
         _compact_base()
         _rebuild_auto_tabs()
         _clear_orphan_rows()
-        _refresh_dashboard()
+        _ensure_cs_ds_master_formulas()
         ensure_ds_master_latest_thp()
+        _ensure_missing_entries()
+        _delete_dashboard_tab()
+        _export_and_deploy_dashboard()
         log("Maintain abgeschlossen ✓")
         return 0
     except Exception as exc:
         log(f"Maintain Fehler: {exc}")
         log(traceback.format_exc())
         return 1
+
+
+def _export_and_deploy_dashboard() -> None:
+    """Sheet → dashboard.json → Cloudflare Pages (/dashboard/)."""
+    script = Path(__file__).resolve().parent / "scripts" / "deploy_dawn_dashboard.sh"
+    if not script.is_file():
+        log(f"Dashboard-Deploy fehlt: {script}")
+        return
+    log("Dashboard Export + Pages-Deploy …")
+    result = subprocess.run(
+        ["bash", str(script)],
+        cwd=str(script.parent.parent),
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    if result.stdout:
+        for line in result.stdout.strip().splitlines()[-15:]:
+            log(line)
+    if result.returncode != 0:
+        err = (result.stderr or result.stdout or "").strip()[-500:]
+        log(f"Dashboard-Deploy Fehler (exit {result.returncode}): {err}")
+        return
+    log("Dashboard Deploy ✓")
 
 
 if __name__ == "__main__":

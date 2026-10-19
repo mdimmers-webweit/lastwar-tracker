@@ -106,6 +106,77 @@ def name_key(name: str) -> str:
     s = re.sub(r"[^a-z0-9]", "", s)
     return s
 
+
+# Kyrillische Buchstaben, die in Tags wie lateinische Zeichen aussehen (H/Н, I/И, …).
+_CYRILLIC_LATIN_CONFUSABLES: dict[int, str] = {
+    0x0410: "A",
+    0x0430: "a",
+    0x0412: "B",
+    0x0415: "E",
+    0x0435: "e",
+    0x0418: "I",
+    0x0438: "i",
+    0x041A: "K",
+    0x043A: "k",
+    0x041C: "M",
+    0x043C: "m",
+    0x041D: "H",
+    0x043D: "h",
+    0x041E: "O",
+    0x043E: "o",
+    0x0420: "P",
+    0x0440: "p",
+    0x0421: "C",
+    0x0441: "c",
+    0x0422: "T",
+    0x0442: "t",
+    0x0423: "Y",
+    0x0443: "y",
+    0x0425: "X",
+    0x0445: "x",
+}
+
+
+def latin_homoglyph_name_key(name: str) -> str:
+    """``name_key`` nach Ersetzen kyrillisch→lateinisch verwechselbarer Zeichen."""
+    if not name:
+        return ""
+    mapped = "".join(
+        _CYRILLIC_LATIN_CONFUSABLES.get(ord(c), c) for c in str(name)
+    )
+    return name_key(mapped)
+
+
+def sheet_name_key(name: str) -> str:
+    """Match-Key wie Google-Sheets REGEXREPLACE(..., [^a-zA-Z0-9], '')."""
+    return re.sub(r"[^a-zA-Z0-9]", "", str(name).lower())
+
+
+def sheet_name_match_key_expr(cell: str) -> str:
+    """Sheets-Ausdruck: Akzente entfernen, dann nur a-z0-9 (entspricht name_key)."""
+    expr = cell
+    for chars, repl in (
+        ("ÀÁÂÃÄÅ", "A"),
+        ("àáâãäå", "a"),
+        ("ÈÉÊË", "E"),
+        ("èéêë", "e"),
+        ("ÌÍÎÏ", "I"),
+        ("ìíîï", "i"),
+        ("ÒÓÔÕÖ", "O"),
+        ("òóôõö", "o"),
+        ("ÙÚÛÜ", "U"),
+        ("ùúûü", "u"),
+        ("Ñ", "N"),
+        ("ñ", "n"),
+        ("Ç", "C"),
+        ("ç", "c"),
+        ("Ÿ", "Y"),
+        ("ÿ", "y"),
+    ):
+        for ch in chars:
+            expr = f'SUBSTITUTE({expr};"{ch}";"{repl}")'
+    return f'LOWER(REGEXREPLACE({expr};"[^a-zA-Z0-9]";""))'
+
 SIM_THRESHOLD_DEFAULT = 0.75
 # Maximaler "Müll-Rest" beim Containment-Fallback. Tesseract macht aus den
 # CJK-Zeichen ein kurzes Präfix/Suffix (z. B. 優奈 -> "278" / "7r").
