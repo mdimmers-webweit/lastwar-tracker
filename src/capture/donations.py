@@ -32,21 +32,25 @@ from src.capture.base import (
 COORDS_ALLIANCE         = (1116, 1358)
 COORDS_STRENGTH_RANKING = (976, 1421)
 
+# Spende-Tab: symmetrisch zu Kills (626,218) in der rechten Drittel-Spalte (HD10-Messung).
+COORDS_DONATIONS_TAB = (1000, 218)
+
 # Donation-Tab kann durch UI-Änderungen (z. B. Season-Timer) leicht wandern.
 DONATION_TAB_CANDIDATES: list[tuple[int, int]] = [
+    COORDS_DONATIONS_TAB,
     (966, 210),
     (1020, 203),
-    (910, 210),
+    (932, 192),
     (1060, 197),
-    (966, 178),
     (966, 240),
-    (1000, 234),
     (920, 234),
 ]
 
 MAX_CAPTURE_ATTEMPTS   = 4
 DONATIONS_HEADER_FRAC  = 0.20
-DONATIONS_HEADER_MAX_DIST = 25
+DONATIONS_HEADER_MAX_DIST = 28
+DONATIONS_REF_MIN_WIDTH = 1000
+DONATIONS_ORANGE_TAB_MIN = 400
 
 _REF_DONATIONS_HEADER_HASH: int | None = None
 
@@ -70,27 +74,51 @@ def _donations_ref_header_hash() -> int | None:
     ref_path = os.path.join(REF_DIR, "ref_donations_ranking_top.png")
     fallbacks = [
         ref_path,
+        os.path.join(CAPTURE_DIR, "20261019", "staerke_spende_00.png"),
         os.path.join(CAPTURE_DIR, "20260708", "staerke_spende_00.png"),
     ]
     for path in fallbacks:
-        if os.path.exists(path):
-            _REF_DONATIONS_HEADER_HASH = _donations_header_hash(path)
-            return _REF_DONATIONS_HEADER_HASH
+        if not os.path.exists(path):
+            continue
+        with Image.open(path) as img:
+            if img.size[0] < DONATIONS_REF_MIN_WIDTH:
+                log(f"Spende-Ref übersprungen (Breite {img.size[0]}): {path}")
+                continue
+        _REF_DONATIONS_HEADER_HASH = _donations_header_hash(path)
+        return _REF_DONATIONS_HEADER_HASH
     return None
 
 
-def _ocr_crop(crop: Image.Image) -> str:
+def _ocr_crop(crop: Image.Image, *, latin_only: bool = True) -> str:
     try:
         import pytesseract
         gray = crop.convert("L")
         if gray.width < 120:
             scale = max(2, 120 // max(gray.width, 1))
             gray = gray.resize((gray.width * scale, gray.height * scale))
-        return pytesseract.image_to_string(
-            gray, config="--psm 7 -c tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZ. "
-        ).strip()
+        config = "--psm 6"
+        if latin_only:
+            config += " -c tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZ. "
+        return pytesseract.image_to_string(gray, config=config).strip()
     except Exception:
         return ""
+
+
+def _donations_orange_tab_active(image_path: str) -> bool:
+    """Aktiver Spende-Tab: orange Highlight in der rechten Tab-Spalte."""
+    with Image.open(image_path) as img:
+        img = img.convert("RGB")
+        w, h = img.size
+        y0, y1 = int(h * 0.045), int(h * 0.12)
+        x0 = int(w * 0.66)
+        px = img.load()
+        orange = 0
+        for y in range(y0, y1):
+            for x in range(x0, w):
+                r, g, b = px[x, y]
+                if r > 200 and 80 < g < 180 and b < 80:
+                    orange += 1
+        return orange >= DONATIONS_ORANGE_TAB_MIN
 
 
 def is_donations_ranking_screen(image_path: str) -> bool:
@@ -102,6 +130,8 @@ def is_donations_ranking_screen(image_path: str) -> bool:
             return True
         if dist >= 55:
             return False
+        if _donations_orange_tab_active(image_path):
+            return True
 
     return _donations_points_header_visible(image_path)
 
@@ -111,17 +141,23 @@ def _donations_points_header_visible(image_path: str) -> bool:
         img = img.convert("RGB")
         w, h = img.size
 
-        tabs = img.crop((int(w * 0.30), int(h * 0.04), int(w * 0.98), int(h * 0.11)))
-        tabs_text = _ocr_crop(tabs).upper().replace("\n", " ")
+        tabs = img.crop((int(w * 0.55), int(h * 0.04), int(w * 0.98), int(h * 0.11)))
+        tabs_text = _ocr_crop(tabs, latin_only=False).upper().replace("\n", " ")
 
-        points_hdr = img.crop((int(w * 0.52), int(h * 0.10), w, int(h * 0.17)))
-        points_text = _ocr_crop(points_hdr).upper().replace("\n", " ")
+        points_hdr = img.crop((int(w * 0.35), int(h * 0.11), w, int(h * 0.18)))
+        points_text = _ocr_crop(points_hdr, latin_only=False).upper().replace("\n", " ")
 
         if "DONATION POINT" in points_text or "DONATION POIN" in points_text:
             return True
+        if "SPENDENPUNKT" in points_text or "SPENDENPUNKTE" in points_text:
+            return True
         if "DONATION" in points_text and "KILL" not in points_text:
             return True
+        if "SPENDE" in points_text and "KILL" not in points_text:
+            return True
         if "DONATION" in tabs_text and "KILL" not in points_text:
+            return True
+        if "SPENDE" in tabs_text and "KILL" not in tabs_text:
             return True
 
     return False
