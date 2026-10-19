@@ -28,6 +28,7 @@ from src.analyze.activity import (
     VS_DAILY_MIN, VS_SAVE_MIN, fetch_dawn_daily_config, load_vs_week, vs_weeks_index,
 )
 from src.analyze.local_ocr import ocr_screens
+from src.analyze.vs_compare import rebuild_vs_compare_sheet
 from src.capture.base import CAPTURE_DIR, parse_berlin_time, vs_capture_valid
 
 VS_TAB      = "VS"
@@ -112,12 +113,16 @@ Return ONLY valid JSON:
     return collected
 
 
-def _validate_vs_day_coverage(datum: str, matched_keys: set[str],
+def _validate_vs_day_coverage(datum: str, seen_member_keys: set[str],
                               member_keys: dict[str, str]) -> None:
-    """Warnt wenn aktive Mitglieder im OCR eines Tages fehlen (unvollständiger Capture)."""
+    """Warnt wenn aktive Mitglieder im OCR eines Tages fehlen (Scroll/Match).
+
+    Bewertet OCR-Präsenz (auch bei 0 Punkten). Früher: nur ``punkte > 0`` →
+    Tage ohne Aktivität oder korrekt gelesene 0 wirkten wie Capture-Fehler.
+    """
     active = read_active_member_keys()
     missing = [member_keys[k] for k in active
-               if k in member_keys and k not in matched_keys]
+               if k in member_keys and k not in seen_member_keys]
     if len(missing) > VS_COVERAGE_MAX_MISSING:
         log(f"WARNUNG VS {datum}: Capture unvollständig – {len(missing)} aktive "
             f"Mitglieder fehlen in OCR (erlaubt max. {VS_COVERAGE_MAX_MISSING}): "
@@ -125,31 +130,33 @@ def _validate_vs_day_coverage(datum: str, matched_keys: set[str],
 
 
 def run_pending_ocr() -> None:
-    items = pending_manifests("vs_rang")
-    if not items:
-        log("Keine neuen VS-Manifeste")
-        return
-    log(f"{len(items)} VS-Manifest(e) werden analysiert...")
-    for path, manifest in items:
-        try:
-            result      = analyze_vs_manifest(manifest)
-            result_file = save_result(path, result)
-            manifest["ocr_done"]         = True
-            manifest["ocr_done_at"]      = datetime.now().isoformat()
-            manifest["result_json_path"] = result_file
-            save_manifest(path, manifest)
-            log(f"VS OCR abgeschlossen: {len(result['eintraege'])} Einträge")
-        except Exception as e:
-            log(f"Fehler bei {path}: {e}")
+    for workflow, label in (("vs_rang", "VS"), ("vs_opp", "VS Opponent")):
+        items = pending_manifests(workflow)
+        if not items:
+            log(f"Keine neuen {label}-Manifeste")
+            continue
+        log(f"{len(items)} {label}-Manifest(e) werden analysiert...")
+        for path, manifest in items:
+            try:
+                result = analyze_vs_manifest(manifest)
+                result["workflow"] = workflow
+                result_file = save_result(path, result)
+                manifest["ocr_done"] = True
+                manifest["ocr_done_at"] = datetime.now().isoformat()
+                manifest["result_json_path"] = result_file
+                save_manifest(path, manifest)
+                log(f"{label} OCR abgeschlossen: {len(result['eintraege'])} Einträge")
+            except Exception as e:
+                log(f"Fehler bei {path}: {e}")
 
 
 # ============================================================
 # VS SHEET AUFBAUEN  (identisches Layout wie Donations)
 # ============================================================
-def _vs_manifest_index() -> dict[str, dict]:
+def _vs_manifest_index(prefix: str = "vs_rang") -> dict[str, dict]:
     """Normpath result_json_path -> Manifest."""
     index: dict[str, dict] = {}
-    for path in glob.glob(os.path.join(CAPTURE_DIR, "**", "vs_rang_*.json"), recursive=True):
+    for path in glob.glob(os.path.join(CAPTURE_DIR, "**", f"{prefix}_*.json"), recursive=True):
         try:
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
@@ -175,14 +182,22 @@ def _vs_result_valid_for_sheet(result_path: str, manifest_index: dict[str, dict]
 
 def _merge_vs_result(
     bucket: dict[str, dict[str, int]],
+    seen: dict[str, set[str]],
     path: str,
     corrections: dict,
 ) -> None:
+    """Merge OCR-Ergebnis.
+
+    ``bucket``: nur Punkte > 0 (für Sheet-Werte).
+    ``seen``: alle OCR-Namen-Keys des Tages inkl. 0 Punkte – für Coverage
+    (sonst gelten inaktive Tage fälschlich als „Capture unvollständig“).
+    """
     data = load_result(path)
     datum = data.get("datum", "")
     if not datum:
         return
     bucket.setdefault(datum, {})
+    seen.setdefault(datum, set())
     for e in data.get("eintraege", []):
         _raw   = str(e.get("name", "")).strip()
         name   = resolve_ocr_name(_raw, corrections)
@@ -190,6 +205,7 @@ def _merge_vs_result(
         key    = _name_key(name)
         if not key:
             continue
+        seen[datum].add(key)
         val = int("".join(c for c in punkte if c.isdigit()) or 0)
         if val and (key not in bucket[datum] or val > bucket[datum][key]):
             bucket[datum][key] = val
@@ -205,22 +221,28 @@ def rebuild_vs_sheet() -> None:
 
     by_date_valid: dict[str, dict[str, int]] = {}
     by_date_fallback: dict[str, dict[str, int]] = {}
+    seen_valid: dict[str, set[str]] = {}
+    seen_fallback: dict[str, set[str]] = {}
     for path in list_result_files("vs_rang"):
         if _vs_result_valid_for_sheet(path, manifest_index):
-            _merge_vs_result(by_date_valid, path, corrections)
+            _merge_vs_result(by_date_valid, seen_valid, path, corrections)
         else:
-            _merge_vs_result(by_date_fallback, path, corrections)
+            _merge_vs_result(by_date_fallback, seen_fallback, path, corrections)
 
     by_date: dict[str, dict[str, int]] = {}
+    seen_ocr: dict[str, set[str]] = {}
     for datum in sorted(set(by_date_valid) | set(by_date_fallback)):
         if by_date_valid.get(datum):
             by_date[datum] = by_date_valid[datum]
+            seen_ocr[datum] = seen_valid.get(datum, set())
         else:
             log(f"WARNUNG VS {datum}: nur Tages-Capture (Cron verpasst?) – Fallback")
             by_date[datum] = by_date_fallback.get(datum, {})
+            seen_ocr[datum] = seen_fallback.get(datum, set())
 
     dates    = sorted(by_date.keys())
     all_keys = set(k for d in dates for k in by_date[d])
+    all_keys |= set(k for d in dates for k in seen_ocr.get(d, ()))
 
     # OCR-Key → Member-Key (exakt, sonst Similarity 0.75, sonst CJK-Containment).
     # Letzteres fängt Mitglieder mit chinesischen/japanischen Zeichen, deren
@@ -253,6 +275,7 @@ def rebuild_vs_sheet() -> None:
 
     # Vollständigkeit nur für die aktuelle ISO-Woche prüfen (ältere Captures
     # hatten andere Roster-Größen → sonst tausende Fehlalarme).
+    # Präsenz = im OCR gesehen (auch 0 Punkte), nicht nur Punkte > 0.
     if dates:
         try:
             cur_week = date.fromisoformat(dates[-1]).isocalendar()[:2]
@@ -261,9 +284,12 @@ def rebuild_vs_sheet() -> None:
         except ValueError:
             check_dates = [dates[-1]]
         for d in check_dates:
-            i = dates.index(d)
-            day_matched = {mk for mk, vals in member_vals.items() if vals[i] > 0}
-            _validate_vs_day_coverage(d, day_matched, member_keys)
+            day_seen = {
+                vs_to_member[sk]
+                for sk in seen_ocr.get(d, ())
+                if sk in vs_to_member
+            }
+            _validate_vs_day_coverage(d, day_seen, member_keys)
 
     rows_data = list(member_vals.items())
     rows_data.sort(key=lambda x: next((v for v in reversed(x[1]) if v), 0), reverse=True)
@@ -337,6 +363,7 @@ def rebuild_vs_sheet() -> None:
 
     log(f"VS Sheet aufgebaut: {len(rows_data)} Spieler, "
         f"{len(dates)} Tagesspalten ({len(cur_week_dates)} aktuelle Woche sichtbar)")
+    rebuild_vs_compare_sheet()
 
 
 def _freeze_panes(ws, rows: int, cols: int) -> None:

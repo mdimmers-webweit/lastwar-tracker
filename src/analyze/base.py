@@ -53,8 +53,8 @@ SCOPES = [
     "https://www.googleapis.com/auth/drive",
 ]
 
-SCR_W      = 600
-SCR_H      = 1024
+SCR_W      = 1200
+SCR_H      = 1920
 BATCH_SIZE = 2
 
 os.makedirs(RESULT_DIR, exist_ok=True)
@@ -119,12 +119,9 @@ def match_ocr_to_member(ocr_key: str, member_keys, threshold: float = SIM_THRESH
     Reihenfolge:
       1. Exakter Match.
       2. ``SequenceMatcher``-Ähnlichkeit >= ``threshold`` (höchste gewinnt).
-      3. CJK-/Müll-Präfix-Fallback: Mitglieder, deren Name aus CJK- + lateinischem
-         Teil besteht, verlieren in ``name_key`` den CJK-Teil ('優奈Yuna' -> 'yuna'),
-         während die OCR daraus kurzes führendes/abschließendes Rauschen macht
-         ('278yuna', '7ryuna', Ähnlichkeit < 0.75). In diesem Fall wird der
-         längste Member-Key akzeptiert, der Präfix/Suffix des OCR-Keys ist (oder
-         umgekehrt), solange nur ein kurzer Rest übrig bleibt.
+      3. CJK-/Müll-Präfix-Fallback: nur wenn der OCR-Key auf den Member-Key
+         *endet* (Müll-Präfix), z. B. ``278yuna`` → ``yuna``. Kein startswith
+         und kein Similarity bei kurzen Prefix-Paaren (``lolop13``/``lolop132``).
     """
     if not ocr_key:
         return None
@@ -137,19 +134,28 @@ def match_ocr_to_member(ocr_key: str, member_keys, threshold: float = SIM_THRESH
         s = SequenceMatcher(None, ocr_key, mk).ratio()
         if s > best_s:
             best_s, best_k = s, mk
-    if best_s >= threshold:
-        return best_k
+    if best_s >= threshold and best_k is not None:
+        # Prefix-/Suffix-Paare (lolop13 vs lolop132) nicht per Similarity
+        # zusammenwerfen — nur exakter Key oder Korrektur-Tabelle.
+        a, b = ocr_key, best_k
+        prefixish = a != b and (
+            a.startswith(b) or b.startswith(a) or a.endswith(b) or b.endswith(a)
+        )
+        if not (prefixish and abs(len(a) - len(b)) <= CONTAINMENT_MAX_LEFTOVER):
+            return best_k
 
+    # Nur OCR länger als Member, Müll *vor* dem Namen (endswith):
+    # ``278yuna`` → ``yuna``. Kein startswith: sonst wird ``l0l0p132`` fälschlich
+    # auf ``l0l0p13`` gematcht (Trailing-Digit = anderer Account).
     cand = None
     for mk in keys:
         if len(mk) < CONTAINMENT_MIN_KEY_LEN:
             continue
-        if ocr_key.endswith(mk) or ocr_key.startswith(mk):
-            leftover = len(ocr_key) - len(mk)
-        elif mk.endswith(ocr_key) or mk.startswith(ocr_key):
-            leftover = len(mk) - len(ocr_key)
-        else:
+        if len(ocr_key) <= len(mk):
             continue
+        if not ocr_key.endswith(mk):
+            continue
+        leftover = len(ocr_key) - len(mk)
         if leftover <= CONTAINMENT_MAX_LEFTOVER and (cand is None or len(mk) > len(cand)):
             cand = mk
     return cand
@@ -209,31 +215,37 @@ def col_letter(n: int) -> str:
 
 def load_name_corrections() -> dict[str, str]:
     """
-    Lädt Name Corrections. Reihenfolge:
-    1. Google Sheet 'Name Corrections' (Wahrheit)
-    2. JSON-Datei als Fallback wenn Sheet nicht erreichbar
+    Lädt Name Corrections.
+    JSON-Datei als Basis, Sheet 'Name Corrections' überschreibt bei Konflikt
+    (Sheet = operative Wahrheit, JSON = Repo-/Fallback-Einträge).
     """
+    corrections: dict[str, str] = {}
+    if os.path.exists(NAME_CORRECTIONS_FILE):
+        try:
+            with open(NAME_CORRECTIONS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                for ocr, correct in data.items():
+                    o = str(ocr).strip()
+                    c = str(correct).strip()
+                    if o and c and o != c:
+                        corrections[o] = c
+        except (OSError, json.JSONDecodeError):
+            pass
     try:
         sp = get_spreadsheet()
         ws = sp.worksheet("Name Corrections")
         values = ws.get_all_values()
         if values and len(values) > 1:
-            corrections = {}
             for row in values[1:]:
                 if len(row) >= 2 and row[0].strip() and row[1].strip():
                     ocr     = row[0].strip()
                     correct = row[1].strip()
                     if ocr != correct:
                         corrections[ocr] = correct
-            if corrections:
-                return corrections
     except Exception:
         pass
-    # Fallback: JSON
-    if not os.path.exists(NAME_CORRECTIONS_FILE):
-        return {}
-    with open(NAME_CORRECTIONS_FILE, "r", encoding="utf-8") as f:
-        return json.load(f)
+    return corrections
 
 
 CORRECTION_FUZZY_THRESHOLD = 0.90
@@ -292,16 +304,26 @@ def resolve_ocr_name(raw: str, corrections: dict[str, str]) -> str:
         if key in by_key:
             return by_key[key].strip()
 
-        best_correct, best_s = None, 0.0
+        best_correct, best_s, best_ocr_k = None, 0.0, None
         for ocr, correct in corrections.items():
             ocr_k = name_key(ocr)
             if not ocr_k:
                 continue
             s = SequenceMatcher(None, key, ocr_k).ratio()
             if s > best_s:
-                best_s, best_correct = s, _resolve_correction_chain(correct, corrections)
-        if best_s >= CORRECTION_FUZZY_THRESHOLD and best_correct:
-            return best_correct.strip()
+                best_s, best_correct, best_ocr_k = (
+                    s,
+                    _resolve_correction_chain(correct, corrections),
+                    ocr_k,
+                )
+        if best_s >= CORRECTION_FUZZY_THRESHOLD and best_correct and best_ocr_k:
+            # Keine Prefix-Paare (l0l0p13 ≈ l0l0p132) über Fuzzy-Korrektur
+            a, b = key, best_ocr_k
+            prefixish = a != b and (
+                a.startswith(b) or b.startswith(a) or a.endswith(b) or b.endswith(a)
+            )
+            if not (prefixish and abs(len(a) - len(b)) <= CONTAINMENT_MAX_LEFTOVER):
+                return best_correct.strip()
 
     return raw
 

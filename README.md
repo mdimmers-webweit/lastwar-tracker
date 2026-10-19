@@ -84,7 +84,7 @@ lastwar/
 |-------|--------------|--------------|
 | `kills.py` | `staerke_kills` | Kills-Rangliste (liefert zugleich Namen + Allianz-Ränge für Members) |
 | `donations.py` | `staerke_spende` | Spende-Rangliste |
-| `vs.py` | `vs_rang` | Erfasst Mo–Sa, jeweils ein Scan pro Tag; überspringt bereits erledigte Tage. VS-Button wird dynamisch per Farberkennung gefunden (blauer Innenkreis), Fallback auf feste Koordinaten |
+| `vs.py` | `vs_rang` / `vs_opp` | Erfasst Mo–Sa, jeweils DawN (Your Alliance) und danach die ungefilterte Liste für Gegner. VS-Button per Farberkennung, Fallback feste Koordinaten. |
 
 Jeder Workflow speichert am Ende ein Manifest (`save_manifest`) mit
 `workflow`, `date`, Screenshot-Pfaden und `ocr_done: false`.
@@ -143,8 +143,9 @@ Screenshots gehen an Claude Vision. Ablauf je Screenshot:
 - **`kills.py`**: OCR der Kills-Screenshots + **Kills**-Tab. Namen verweisen
   per Formel auf `'DawN - Base'!B…`.
 - **`donations.py`**: OCR + **Donations**-Tab; färbt Werte unter 5.000 rot.
-- **`vs.py`**: OCR + **VS**-Tab mit drei Bereichen — Wochensummen-Historie,
-  Tagesergebnisse der aktuellen Woche, Unter-Schwellenwert-Statistik (< 7,2M).
+- **`vs.py`**: OCR + **VS**-Tab. Zusätzlich Gegner-Capture (`vs_opp`) und Tab
+  **VS Compare** (DawN vs Opponent: Necessary / Unnecessary / Shortfall) plus
+  **VS Opponent** (Gegnerliste der aktuellen Woche).
 - **`ocr_tools.py`**: **OCR Issues**-Tab (nicht zuordenbare OCR-Namen mit
   Similarity-Vorschlag) sowie bidirektionaler Sync des **Name Corrections**-Tabs.
 

@@ -8,9 +8,12 @@ NICHT neu aufgebaut (er enthält weitere, manuell gepflegte Spalten), sondern
 nur fortgeschrieben:
 
   - Member, die beim aktuellen Auslesen vorkommen, werden auf ``Active = 1``
-    gesetzt; Member, die nicht mehr vorkommen, auf ``Active = 0`` (kein Löschen).
-  - Neue Namen werden unten angehängt (Role aus Badge-OCR, Name, Active = 1).
-    Ohne erkennbaren Rang (R1–R5) wird niemand neu angelegt.
+    gesetzt; Member, die nicht mehr vorkommen, auf ``Active = 0`` (kein Löschen
+    hier — ``lastwar_maintain.py`` verschiebt Active=0 nach Tab *Archiv*).
+  - Neue Namen aus dem **neuesten** Kills-Tag werden unten angehängt
+    (Role aus Badge-OCR, Name, Active = 1). Ohne erkennbaren Rang (R1–R5)
+    wird niemand neu angelegt. Ältere Tage zählen nicht (sonst würden
+    archivierte Namen über das Fenster wieder als „neu“ auftauchen).
   - Rang (Spalte A) wird bei bestehenden Membern aktualisiert, wenn sich R1–R5
     in der Kills-Erfassung ändert.
   - Spalte B wird umbenannt, wenn der Sheet-Name ein OCR-Alias aus
@@ -32,12 +35,6 @@ from src.analyze.base import (
 from src.analyze.kills import run_pending_ocr as run_kills_ocr
 
 SIM_THRESHOLD = 0.75      # identisch zum Kills-Tab, fängt OCR-Varianten
-MIN_FREQ_NEW  = 2         # nur für NEUE Member: Mindesthäufigkeit gegen OCR-Phantome
-                          # (greift nur noch als Fallback bei >1 Kills-Capture/Tag)
-RECENT_WINDOW_DAYS = 14   # Fenster (Kills-Erfassungstage), über das neue Member erkannt werden
-MIN_DAYS_NEW       = 3    # neuer Member erst ab dieser Anzahl unterschiedlicher Tage im Fenster
-                          # (1x/Tag ist normal, MIN_FREQ_NEW allein wurde davon nie erreicht —
-                          # deshalb Tage-Wiederholung statt Tages-interne Häufigkeit als Signal)
 
 # Abgegangene Spieler, die im Ranking (noch) auftauchen, aber nicht mehr zur
 # Allianz gehören. Damit das OCR sie weder reaktiviert noch als neues Phantom
@@ -63,16 +60,6 @@ def _latest_kills_date() -> str:
         if d:
             dates.add(d)
     return max(dates) if dates else ""
-
-
-def _recent_kills_dates(n: int) -> set[str]:
-    """Die ``n`` juengsten Tage, an denen ueberhaupt ein Kills-Capture existiert."""
-    dates = set()
-    for path in list_result_files("staerke_kills"):
-        d = load_result(path).get("datum", "")
-        if d:
-            dates.add(d)
-    return set(sorted(dates)[-n:])
 
 
 def collect_seen_players(datum: str) -> dict[str, dict]:
@@ -109,51 +96,6 @@ def collect_seen_players(datum: str) -> dict[str, dict]:
         display = max(variants, key=variants.get)
         role    = max(roles[key], key=roles[key].get) if roles.get(key) else ""
         players[key] = {"display": display, "role": role, "freq": total}
-    return players
-
-
-def collect_seen_players_multi(dates: set[str]) -> dict[str, dict]:
-    """
-    Wie ``collect_seen_players``, aber ueber mehrere Tage aggregiert.
-    Rueckgabe: name_key -> {"display": str, "freq": int, "dates": set[str]}
-
-    Signal fuer "neuer Member" ist hier nicht die Haeufigkeit an einem
-    einzelnen Tag (bei einem Kills-Capture/Tag praktisch immer 1, siehe
-    MIN_DAYS_NEW-Kommentar), sondern an wie vielen unterschiedlichen Tagen
-    im Fenster der Name auftaucht.
-    """
-    corrections = load_name_corrections()
-    variants_by_key: dict[str, dict[str, int]] = {}
-    dates_by_key:    dict[str, set[str]] = {}
-    roles:           dict[str, dict[str, int]] = {}
-
-    for path in list_result_files("staerke_kills"):
-        data = load_result(path)
-        datum = data.get("datum", "")
-        if datum not in dates:
-            continue
-        for e in data.get("eintraege", []):
-            raw = str(e.get("name", "")).strip()
-            if not raw:
-                continue
-            name = resolve_ocr_name(raw, corrections)
-            key  = name_key(name)
-            if not key or _is_ignored(key):
-                continue
-            variants_by_key.setdefault(key, {})
-            variants_by_key[key][name] = variants_by_key[key].get(name, 0) + 1
-            dates_by_key.setdefault(key, set()).add(datum)
-            ar = str(e.get("alliance_rank", "")).strip().upper()
-            if ar in ALLIANCE_RANKS:
-                roles.setdefault(key, {})
-                roles[key][ar] = roles[key].get(ar, 0) + 1
-
-    players: dict[str, dict] = {}
-    for key, variants in variants_by_key.items():
-        display = max(variants, key=variants.get)
-        total   = sum(variants.values())
-        role    = max(roles[key], key=roles[key].get) if roles.get(key) else ""
-        players[key] = {"display": display, "freq": total, "dates": dates_by_key[key], "role": role}
     return players
 
 
@@ -296,7 +238,7 @@ def plan_member_update() -> dict:
     name_renames = _plan_name_renames(names_by_key, row_of, corrections)
 
     # gesehene Member-Keys (aktuellster Tag) auf bestehende Member abbilden.
-    # Fuer die Aktiv/Inaktiv-Markierung zaehlt weiterhin nur der juengste Tag.
+    # Fuer Aktiv/Inaktiv und Neuzugaenge zaehlt nur der juengste Kills-Tag.
     # Ohne Rang (weder im Sheet noch im heutigen Badge-OCR) gilt der Name als
     # nicht im Ranking gefunden → inaktiv, kein Phantom-Neuzugang.
     seen_member_keys: set[str] = set()
@@ -307,20 +249,13 @@ def plan_member_update() -> dict:
         if _has_rank(_role_of.get(match, "")) or _has_rank(info.get("role", "")):
             seen_member_keys.add(match)
 
-    # Neue Member ueber ein Mehrtagesfenster erkennen: bei einem Kills-Capture
-    # pro Tag liegt die Haeufigkeit eines Namens an EINEM Tag praktisch immer
-    # bei 1 - MIN_FREQ_NEW (>=2) wurde dadurch nie erreicht, egal wie oft ein
-    # echter Member ueber Wochen erfasst wurde. Signal ist daher Wiederholung
-    # ueber mehrere unterschiedliche Tage (MIN_DAYS_NEW), nicht Tages-interne
-    # Haeufigkeit; MIN_FREQ_NEW bleibt als zusaetzlicher Schutz falls doch
-    # mehrere Captures an einem Tag laufen.
-    recent_dates = _recent_kills_dates(RECENT_WINDOW_DAYS)
-    seen_multi   = collect_seen_players_multi(recent_dates)
+    # Neue Member nur aus dem heutigen Kills-Tag (mit Rang). Ein Mehrtagesfenster
+    # hat archivierte Namen aus aelteren Captures wieder angehaengt.
     new_candidates: dict[str, dict] = {}
-    for skey, info in seen_multi.items():
+    for skey, info in seen.items():
         if _match_existing_member(skey, alias_lookup, existing_keys):
             continue
-        if len(info["dates"]) >= MIN_DAYS_NEW or info["freq"] >= MIN_FREQ_NEW:
+        if _has_rank(info.get("role", "")):
             new_candidates[skey] = info
 
     # neue Kandidaten untereinander zusammenführen (OCR-Varianten)
@@ -337,14 +272,10 @@ def plan_member_update() -> dict:
             if info.get("role"):
                 merged_new[skey]["_role_votes"] = {info["role"]: info["freq"]}
 
-    for skey, info in list(merged_new.items()):
+    for _skey, info in list(merged_new.items()):
         votes = info.pop("_role_votes", None)
         if votes and not info.get("role"):
             info["role"] = max(votes, key=votes.get)
-        if not _has_rank(info.get("role", "")):
-            today = seen.get(skey) or seen.get(name_key(info.get("display", "")))
-            if today and _has_rank(today.get("role", "")):
-                info["role"] = today["role"]
 
     skipped = [v["display"] for v in merged_new.values() if not _has_rank(v.get("role", ""))]
     if skipped:

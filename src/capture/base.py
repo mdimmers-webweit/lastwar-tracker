@@ -7,6 +7,7 @@ Gemeinsame ADB-Verbindung, Game-Navigation und Screenshot-Logik.
 """
 
 import concurrent.futures
+import fcntl
 import json
 import os
 import socket
@@ -34,21 +35,38 @@ REF_QUIT    = os.path.join(REF_DIR, "ref_quit.png")
 # ============================================================
 ADB       = "adb"
 PACKAGE   = "com.fun.lastwar.gp"
-TABLET_IP = os.environ.get("LASTWAR_TABLET_IP", "192.168.178.98")
+# Fire HD 10 (KFTUWI, 1200×1920). Legacy Fire 7: LASTWAR_TABLET_IP=192.168.178.98
+TABLET_IP = os.environ.get("LASTWAR_TABLET_IP", "192.168.178.167")
+# Wireless-Debug-Port wechselt nach Tablet-Reboot (Dev-Options neu pairen).
+TABLET_TCP_PORT = int(os.environ.get("LASTWAR_TABLET_TCP_PORT", "5555"))
+TABLET_WIRELESS_PORT = int(os.environ.get("LASTWAR_TABLET_PORT", "37485"))
 
-SCR_W = 600
-SCR_H = 1024
+SCR_W = 1200
+SCR_H = 1920
+
+
+def _tablet_serial(port: int) -> str:
+    return f"{TABLET_IP}:{port}"
+
+
+def _tablet_tcp_serial() -> str:
+    return _tablet_serial(TABLET_TCP_PORT)
+
+
+def _tablet_wireless_serial() -> str:
+    return _tablet_serial(TABLET_WIRELESS_PORT)
 
 GAME_START_WAIT_SECONDS  = 120
-POST_CITY_SETTLE_SECONDS = 20
+# Kurz halten: mit lastwar-fg thrash+LMK während langem Settle (Logcat 2026-10-13).
+POST_CITY_SETTLE_SECONDS = 8
 POST_TAP_WAIT_SECONDS    = 0.35
 POST_BACK_WAIT_SECONDS   = 1.5
 POST_CANCEL_WAIT_SECONDS = 2.0
 RESET_SCROLL_COUNT       = 12
 RESET_SCROLL_PAUSE       = 1.3
 QUIT_MAX_DHASH_DISTANCE  = 8
-QUIT_CANCEL_X            = 217
-QUIT_CANCEL_Y            = 567
+QUIT_CANCEL_X            = 434
+QUIT_CANCEL_Y            = 1063
 
 # Story-/Charakter-Dialog (z.B. Monica): weiße Textbox unten.
 # City ohne Dialog ~3% Weißanteil, mit Dialog ~27–32%.
@@ -61,23 +79,40 @@ POST_CHAR_DIALOG_WAIT_SECONDS = 1.0
 # BACK hilft nicht – Reconnect tippen und neu laden lassen.
 CONN_ERR_YELLOW_MIN = 200
 CONN_ERR_BLUE_MIN   = 200
-RECONNECT_X         = 395
-RECONNECT_Y         = 566
+RECONNECT_X         = 790
+RECONNECT_Y         = 1061
 POST_RECONNECT_WAIT_SECONDS = 20.0
 
 # Event-Popup (z.B. „Blood Night Descends“): City-Cyan bleibt sichtbar →
 # match_city_state True, aber Ranking-Navigation landet auf dem Overlay.
 EVENT_POPUP_RED_MIN  = 1500
 EVENT_POPUP_BLUE_MIN = 1500
-EVENT_POPUP_CLOSE_X  = 528
-EVENT_POPUP_CLOSE_Y  = 158
+EVENT_POPUP_CLOSE_X  = 1056
+EVENT_POPUP_CLOSE_Y  = 296
 POST_EVENT_POPUP_WAIT_SECONDS = 2.0
+
+# To-do List Overlay (Zombie Siege / Alliance Exercise): City-Cyan bleibt
+# sichtbar, aber Taps treffen das Overlay bzw. den Chat darunter.
+# HD10-City-Hintergrund bläst blueish auf ~6500; echtes Overlay deutlich höher.
+TODO_LIST_BLUE_MIN   = 6800
+TODO_LIST_WHITE_X_MIN = 300
+TODO_LIST_GO_BLUE_MIN = 400
+TODO_LIST_CLOSE_X    = 1048
+TODO_LIST_CLOSE_Y    = 262
+POST_TODO_LIST_WAIT_SECONDS = 1.5
 
 # TIPS-Dialog mit rotem Confirm (z.B. „account active on different device“).
 TIPS_CONFIRM_RED_MIN = 800
-TIPS_CONFIRM_X       = 299
-TIPS_CONFIRM_Y       = 584
+TIPS_CONFIRM_X       = 598
+TIPS_CONFIRM_Y       = 1095
 POST_TIPS_CONFIRM_WAIT_SECONDS = 3.0
+
+# Titel-/Start-Screen nach Game-Update: großer cyan „Start“-Button.
+# City hat unten rechts ebenfalls Cyan (WORLD) – Start-Screen nicht.
+START_BTN_CYAN_MIN   = 800
+START_BTN_TAP_X_RATIO = 0.50
+START_BTN_TAP_Y_RATIO = 0.73  # Fallback; bevorzugt dynamischer Blob-Mittelpunkt
+POST_START_WAIT_SECONDS = 25.0
 
 DEBUG   = False
 DRY_RUN = False
@@ -192,20 +227,58 @@ def debug_log(msg: str) -> None:
 # ============================================================
 # LOCK
 # ============================================================
+def _lock_holder_pid(lock_path: str) -> int | None:
+    try:
+        with open(lock_path, encoding="utf-8") as f:
+            raw = f.read().strip().splitlines()
+        if not raw:
+            return None
+        return int(raw[0]) if raw[0].isdigit() else None
+    except (OSError, ValueError):
+        return None
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
 @contextmanager
 def file_lock(lock_path: str):
-    import fcntl
+    """Exklusives Capture-Lock (fcntl). Freigabe immer im finally – kein stale Hold.
+
+    Die Lock-Datei darf nach Prozess-Ende liegen bleiben; entscheidend ist flock.
+    Bei Konflikt: Holder-PID loggen. PID-Inhalt wird beim Unlock geleert.
+    """
     fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o644)
+    acquired = False
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            holder = _lock_holder_pid(lock_path)
+            if holder is not None:
+                state = "lebt" if _pid_alive(holder) else "tot (flock sollte frei sein – Retry)"
+                log(f"Lock belegt durch PID {holder} ({state})")
+            raise
+        acquired = True
         os.ftruncate(fd, 0)
-        os.write(fd, str(os.getpid()).encode("utf-8"))
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.write(fd, f"{os.getpid()}\n".encode("utf-8"))
         yield
     finally:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
-        except Exception:
-            pass
+        if acquired:
+            try:
+                os.ftruncate(fd, 0)  # kein stale PID nach Unlock
+            except OSError:
+                pass
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
         os.close(fd)
 
 # ============================================================
@@ -232,7 +305,7 @@ def adb(*args) -> subprocess.CompletedProcess:
 
 
 def adb_target_serial() -> str | None:
-    """Bevorzugtes Gerät: USB, sonst :5555 (kein offline/wireless-Müll)."""
+    """Bevorzugtes Gerät: USB, sonst TCP, sonst konfigurierter Wireless-Port."""
     for ln in _adb_device_lines():
         parts = ln.split()
         if len(parts) >= 2 and parts[1] == "offline" and ":" in parts[0]:
@@ -240,9 +313,9 @@ def adb_target_serial() -> str | None:
     usb = usb_adb_serial()
     if usb:
         return usb
-    target = f"{TABLET_IP}:5555"
-    if _adb_serial_ready(target):
-        return target
+    for target in (_tablet_tcp_serial(), _tablet_wireless_serial()):
+        if _adb_serial_ready(target):
+            return target
     return None
 
 
@@ -282,13 +355,23 @@ def usb_adb_serial() -> str | None:
     return None
 
 
+def _adb_connect_ready(serial: str) -> bool:
+    result = adb("connect", serial)
+    out = ((result.stdout or "") + (result.stderr or "")).strip().lower()
+    return (
+        ("connected to" in out or "already connected to" in out)
+        and _adb_serial_ready(serial)
+    )
+
+
 def _enable_tcpip_5555(serial: str | None = None) -> bool:
-    """Schaltet Netzwerk-ADB auf 5555 (überlebt bis Reboot)."""
-    args = ["-s", serial, "tcpip", "5555"] if serial else ["tcpip", "5555"]
+    """Schaltet Netzwerk-ADB auf TABLET_TCP_PORT (überlebt bis Reboot)."""
+    port_s = str(TABLET_TCP_PORT)
+    args = (["-s", serial, "tcpip", port_s] if serial else ["tcpip", port_s])
     r = adb(*args)
     out = ((r.stdout or "") + (r.stderr or "")).strip()
     log(f"adb tcpip 5555 ({serial or 'default'}): {out or 'ok'}")
-    target = f"{TABLET_IP}:5555"
+    target = _tablet_tcp_serial()
     # adbd startet neu – USB fällt kurz weg; mehrfach :5555 + USB prüfen
     for i in range(12):
         time.sleep(1)
@@ -352,13 +435,13 @@ def adb_verbinden() -> bool:
     if usb:
         log(f"ADB per USB verbunden: {usb} ✓")
         # tcpip nur wenn :5555 noch nicht live – sonst adbd unnötig neu starten
-        if not _adb_serial_ready(f"{TABLET_IP}:5555"):
+        if not _adb_serial_ready(_tablet_tcp_serial()):
             _enable_tcpip_5555(usb)
         for _ in range(10):
-            if usb_adb_serial() or _adb_serial_ready(f"{TABLET_IP}:5555"):
+            if usb_adb_serial() or _adb_serial_ready(_tablet_tcp_serial()):
                 return True
             time.sleep(1)
-            adb("connect", f"{TABLET_IP}:5555")
+            adb("connect", _tablet_tcp_serial())
         if usb_adb_serial():
             return True
         log("WARNUNG: USB war da, nach tcpip keine Session mehr")
@@ -366,7 +449,7 @@ def adb_verbinden() -> bool:
 
     if ping_tablet():
         log(f"Tablet {TABLET_IP} erreichbar ✓")
-        target = f"{TABLET_IP}:5555"
+        target = _tablet_tcp_serial()
         result = adb("connect", target)
         out = ((result.stdout or "") + (result.stderr or "")).strip()
         if (("connected to" in out.lower() or "already connected to" in out.lower())
@@ -376,6 +459,11 @@ def adb_verbinden() -> bool:
     else:
         log(f"Tablet {TABLET_IP} nicht erreichbar (Ping)")
 
+    wtarget = _tablet_wireless_serial()
+    if _adb_serial_ready(wtarget) or _adb_connect_ready(wtarget):
+        log(f"ADB verbunden: {wtarget} ✓")
+        return True
+
     port = find_adb_wireless_port()
     if port:
         target = f"{TABLET_IP}:{port}"
@@ -384,7 +472,7 @@ def adb_verbinden() -> bool:
         return True
 
     log("FEHLER: ADB Verbindung fehlgeschlagen "
-        "(kein USB, kein :5555, kein Wireless-Port)")
+        f"(kein USB, kein :{TABLET_TCP_PORT}, kein Wireless-Port)")
     return False
 
 
@@ -414,6 +502,168 @@ def harden_tablet_network() -> None:
     debug_log("Tablet wachgehalten (fake-plug + stayon + doze off)")
 
 
+# Amazon-Bloat auf dem Fire: frisst RAM/Swap; LMK killt dann lastwar trotz oom_adj=0.
+# Nur force-stop-fähige Apps (Fire schützt u.a. client.metrics / kindle.kso).
+# Kindle/AVOD allein ~500 MB RSS – ohne sie bleibt Swap nach City ≈0 und LMK
+# killt lastwar trotz „Atmung“ (Beweis 2026-10-13 15:16).
+_TABLET_MEMORY_HOGS = (
+    "com.amazon.kindle",
+    "com.amazon.avod",
+    "com.amazon.venezia",
+    "com.amazon.redstone",
+    "com.amazon.device.metrics",
+    "com.amazon.client.metrics",
+    "com.amazon.kindle.starsight",
+    "com.amazon.hedwig",
+    "com.amazon.photos",
+    "com.amazon.mp3",
+    "com.amazon.weather",
+    "com.amazon.firespotlight",
+    "com.amazon.imdb.tv.mobile.app",
+    "com.amazon.sync.service",
+    "com.amazon.logan",
+    "com.amazon.webview.chromium",
+    "com.amazon.tablet.generative.wallpaper",
+    "com.android.proxyhandler",
+    "com.amazon.diode",
+    "com.amazon.providers.contentsupport",
+    "com.amazon.device.messaging",
+    "com.amazon.device.software.ota",
+    "com.amazon.identity.auth.device.authorization",
+    "com.amazon.kindle.unifiedSearch",
+    "com.android.providers.downloads",
+    "com.amazon.platform",
+    "com.amazon.adep",
+    "com.amazon.alta.h2clientservice",
+)
+
+# Fire ~1.8 GiB RAM / ~0.9 GiB Swap. Unter diesen Free-Schwellen thrash+LMK.
+_SWAP_FREE_MIN_KB = 200_000
+_MEM_AVAILABLE_MIN_KB = 400_000
+# Mit lastwar im FG sind 350 MB MemAvail oft unerreichbar – nur Swap zählt dann.
+# LMK-Log: kill bei SwapFree < ~45 MB; Ranking erst ab ~150 MB SwapFree öffnen.
+_SWAP_FREE_MIN_FG_KB = 150_000
+_SWAP_FREE_SCROLL_MIN_KB = 60_000
+
+
+def _meminfo_kb() -> dict[str, int]:
+    """Liest /proc/meminfo-Schlüssel (kB) vom Tablet."""
+    r = adb("shell", "cat", "/proc/meminfo")
+    out: dict[str, int] = {}
+    for ln in (r.stdout or "").splitlines():
+        parts = ln.replace(":", " ").split()
+        if len(parts) >= 2 and parts[1].isdigit():
+            out[parts[0]] = int(parts[1])
+    return out
+
+
+def free_tablet_memory(
+    *,
+    label: str = "",
+    wait_s: float = 8.0,
+    aggressive: bool = True,
+) -> None:
+    """Killt Amazon-Bloat und wartet auf Swap/RAM – gegen LMK-Tode beim Ranking.
+
+    Logcat-Beweis 2026-10-13: ``lowmemorykiller: Kill 'com.fun.lastwar.gp'
+    ... reason: device is low on swap ... and thrashing``. Soft-Scroll war irrelevant.
+
+    Hog-force-stops sind mit lastwar-FG erlaubt (Kindle/AVOD sonst füllen Swap
+    wieder → LMK @oom_adj=0). ``am kill-all`` / drop_caches: HARD nur ohne
+    lastwar im Vordergrund (kill-all+Thrashing killte @Shot 5 / pre-ranking).
+    """
+    if DRY_RUN:
+        return
+    tag = f" ({label})" if label else ""
+    game_fg = foreground_package() == PACKAGE
+
+    def _force_stop_hogs() -> None:
+        for pkg in _TABLET_MEMORY_HOGS:
+            if pkg == PACKAGE:
+                continue
+            adb("shell", "am", "force-stop", pkg)
+
+    def _kill_all_safe() -> None:
+        # HARD rule: never kill-all while lastwar is foreground.
+        if foreground_package() == PACKAGE:
+            return
+        adb("shell", "am", "kill-all")
+
+    _force_stop_hogs()
+    if aggressive and not game_fg:
+        _kill_all_safe()
+        adb("shell", "sh", "-c", "sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true")
+    # Race-to-ranking: mit lastwar-FG erholt sich Swap nie auf Schwelle –
+    # langes Warten → LMK. Hog-Kills + kurze Atmung, dann sofort Ranking.
+    if game_fg and not aggressive:
+        time.sleep(min(max(wait_s, 1.0), 3.0))
+        last = _meminfo_kb()
+        pkg_now = foreground_package()
+        log(
+            f"Tablet-Memory Atmung{tag}: "
+            f"SwapFree={last.get('SwapFree', '?')}kB "
+            f"MemAvail={last.get('MemAvailable', '?')}kB "
+            f"fg={pkg_now or '-'}"
+        )
+        return
+    swap_need = _SWAP_FREE_MIN_FG_KB if (game_fg or not aggressive) else _SWAP_FREE_MIN_KB
+    mem_need = 0 if (game_fg or not aggressive) else _MEM_AVAILABLE_MIN_KB
+    deadline = time.time() + max(2.0, wait_s)
+    last: dict[str, int] = {}
+    next_kill = time.time() + 8.0
+    while time.time() < deadline:
+        last = _meminfo_kb()
+        swap_free = last.get("SwapFree", 0)
+        mem_avail = last.get("MemAvailable", 0)
+        if swap_free >= swap_need and mem_avail >= mem_need:
+            break
+        if time.time() >= next_kill:
+            _force_stop_hogs()
+            if aggressive:
+                _kill_all_safe()
+            next_kill = time.time() + 8.0
+        time.sleep(1.0)
+    pkg = foreground_package()
+    swap_ok = last.get("SwapFree", 0) >= (
+        _SWAP_FREE_MIN_FG_KB if pkg == PACKAGE else _SWAP_FREE_MIN_KB
+    )
+    lvl = "Tablet-Memory freigemacht" if swap_ok else "WARNUNG: Memory unter Schwelle"
+    log(
+        f"{lvl}{tag}: "
+        f"SwapFree={last.get('SwapFree', '?')}kB "
+        f"MemAvail={last.get('MemAvailable', '?')}kB "
+        f"fg={pkg or '-'}"
+    )
+
+
+def wait_swap_headroom(
+    *,
+    label: str,
+    min_kb: int | None = None,
+    wait_s: float = 90.0,
+) -> bool:
+    """Wartet mit soft free bis SwapFree >= min_kb (lastwar bleibt fg).
+
+    Verhindert Ranking-Einstieg bei Swap≈0 (sonst LMK @oom_adj=0).
+    False wenn Spiel weg oder Timeout ohne Erholung.
+    """
+    need = _SWAP_FREE_MIN_FG_KB if min_kb is None else min_kb
+    deadline = time.time() + max(5.0, wait_s)
+    while time.time() < deadline:
+        if foreground_package() != PACKAGE:
+            log(f"Spiel weg während Swap-Wait ({label})")
+            return False
+        swap = _meminfo_kb().get("SwapFree", 0)
+        if swap >= need:
+            log(f"Swap OK ({label}): SwapFree={swap}kB (need>={need}kB)")
+            return True
+        free_tablet_memory(label=f"{label}-breathe", wait_s=5.0, aggressive=False)
+        time.sleep(4.0)
+    swap = _meminfo_kb().get("SwapFree", 0)
+    log(f"WARNUNG: Swap-Wait Timeout ({label}): SwapFree={swap}kB need>={need}kB")
+    return swap >= need
+
+
 def keep_tablet_awake() -> bool:
     """Verbinden und Wachhalte-Settings setzen. True wenn ADB OK."""
     if not adb_verbinden():
@@ -433,13 +683,13 @@ def adb_healthcheck() -> dict:
     }
     ok = adb_verbinden()
     usb = bool(usb_adb_serial())
-    tcp = _adb_serial_ready(f"{TABLET_IP}:5555")
+    tcp = _adb_serial_ready(_tablet_tcp_serial())
     # Nach tcpip kurz nachziehen
     if ok and not usb and not tcp:
         time.sleep(2)
-        adb("connect", f"{TABLET_IP}:5555")
+        adb("connect", _tablet_tcp_serial())
         usb = bool(usb_adb_serial())
-        tcp = _adb_serial_ready(f"{TABLET_IP}:5555")
+        tcp = _adb_serial_ready(_tablet_tcp_serial())
 
     status["usb"] = usb
     status["tcp5555"] = tcp
@@ -447,13 +697,13 @@ def adb_healthcheck() -> dict:
         status["ok"] = True
         if usb and tcp:
             status["via"] = "usb+tcp5555"
-            status["detail"] = f"USB + {TABLET_IP}:5555"
+            status["detail"] = f"USB + {_tablet_tcp_serial()}"
         elif usb:
             status["via"] = "usb"
             status["detail"] = "USB"
         else:
             status["via"] = "tcp5555"
-            status["detail"] = f"{TABLET_IP}:5555"
+            status["detail"] = _tablet_tcp_serial()
         try:
             harden_tablet_network()
         except Exception as exc:  # noqa: BLE001 – Healthcheck darf nicht crashen
@@ -463,7 +713,10 @@ def adb_healthcheck() -> dict:
     if ok:
         status["ok"] = True
         status["via"] = "wireless"
-        status["detail"] = "wireless port"
+        wserial = _tablet_wireless_serial()
+        status["detail"] = (
+            wserial if _adb_serial_ready(wserial) else "wireless port"
+        )
         try:
             harden_tablet_network()
         except Exception as exc:  # noqa: BLE001
@@ -497,9 +750,23 @@ def foreground_package() -> str:
 # ============================================================
 # INPUT
 # ============================================================
+def dismiss_keyguard_if_needed() -> None:
+    """Entsperrt Fire-Lockscreen, wenn Screencap kein Game-HUD zeigt."""
+    if DRY_RUN:
+        return
+    shot = screenshot_temp("keyguard_probe")
+    ok, cl, cr = match_city_state(shot)
+    if ok or cl > 50 or cr > 50:
+        return
+    log("Keyguard ohne Game-HUD – Swipe zum Entsperren")
+    swipe(int(SCR_W * 0.5), int(SCR_H * 0.85), int(SCR_W * 0.5), int(SCR_H * 0.35), 400)
+    time.sleep(1.0)
+
+
 def ensure_screen_on() -> None:
     adb("shell", "input", "keyevent", "224")
     time.sleep(0.5)
+    dismiss_keyguard_if_needed()
 
 def press_back() -> None:
     adb("shell", "input", "keyevent", "4")
@@ -511,6 +778,23 @@ def tap(x: int, y: int) -> None:
     adb("shell", "input", "tap", str(int(x)), str(int(y)))
     time.sleep(POST_TAP_WAIT_SECONDS)
 
+
+def unity_tap(x: int, y: int) -> None:
+    """Tap für Unity-UI, die ``input tap`` / reines DOWN/UP ignoriert.
+
+    Kurze MOVE-Sequenz zwischen DOWN und UP (verifiziert Titel-Screen 1.0.334).
+    """
+    if DRY_RUN:
+        return
+    x, y = int(x), int(y)
+    adb("shell", "input", "motionevent", "DOWN", str(x), str(y))
+    adb("shell", "input", "motionevent", "MOVE", str(x), str(y))
+    adb("shell", "input", "motionevent", "MOVE", str(x + 1), str(y))
+    adb("shell", "input", "motionevent", "MOVE", str(x), str(y))
+    time.sleep(0.05)
+    adb("shell", "input", "motionevent", "UP", str(x), str(y))
+    time.sleep(POST_TAP_WAIT_SECONDS)
+
 def swipe(x1: int, y1: int, x2: int, y2: int, duration: int = 450) -> None:
     adb("shell", "input", "swipe", str(x1), str(y1), str(x2), str(y2), str(duration))
     time.sleep(1.0)
@@ -519,9 +803,34 @@ def swipe(x1: int, y1: int, x2: int, y2: int, duration: int = 450) -> None:
 # SCREENSHOTS
 # ============================================================
 def screenshot_to_path(path: str) -> None:
-    remote = "/sdcard/lw_shot.png"
-    adb("shell", "screencap", "-p", remote)
-    adb("pull", remote, path)
+    """Screencap per exec-out (kein /sdcard-Puffer) + Retry bei Truncated-PNGs.
+
+    Fire hat ~1.8 GiB RAM: screencap→/sdcard→pull verdoppelt kurz den Framebuffer-
+    Druck und triggert LMK/Thrashing während VS-Ranking.
+    """
+    last_err: Exception | None = None
+    serial = adb_target_serial()
+    base_cmd = [ADB]
+    if serial:
+        base_cmd.extend(["-s", serial])
+    base_cmd.extend(["exec-out", "screencap", "-p"])
+    for attempt in range(1, 4):
+        try:
+            with open(path, "wb") as f:
+                proc = subprocess.run(
+                    base_cmd, stdout=f, stderr=subprocess.PIPE, timeout=45,
+                )
+            if proc.returncode != 0:
+                err = (proc.stderr or b"").decode("utf-8", errors="replace")[:200]
+                raise OSError(f"screencap exit {proc.returncode}: {err}")
+            # Validate PNG before callers open it.
+            with Image.open(path) as img:
+                img.load()
+            return
+        except Exception as exc:  # noqa: BLE001 – Retry bei Truncated/Pull-Race
+            last_err = exc
+            time.sleep(0.35 * attempt)
+    raise OSError(f"screenshot_to_path failed after retries: {last_err}")
 
 def screenshot_temp(label: str) -> str:
     path = os.path.join(SHOT_DIR, f"{label}_{datetime.now().strftime('%H%M%S_%f')}.png")
@@ -532,11 +841,16 @@ def screenshot_temp(label: str) -> str:
 # CITY-ERKENNUNG
 # ============================================================
 def match_city_state(image_path: str) -> tuple[bool, int, int]:
+    """City-HUD: cyan HEROES links + WORLD rechts.
+
+    Warzone Duel hat Back+Rewards (ebenfalls cyan) und grüne Grouping/Record-
+    Buttons – das darf nicht als City gelten.
+    """
     with Image.open(image_path) as img:
         img = img.convert("RGB")
         w, h = img.size
         y_start = int(h * 0.88)
-        cyan_left = cyan_right = 0
+        cyan_left = cyan_right = green_mid = 0
         for y in range(y_start, h):
             for x in range(0, w):
                 r, g, b = img.getpixel((x, y))
@@ -545,19 +859,109 @@ def match_city_state(image_path: str) -> tuple[bool, int, int]:
                         cyan_left += 1
                     elif x > w * 0.75:
                         cyan_right += 1
-    ok = cyan_left > 50 and cyan_right > 50
-    debug_log(f"City: cyan_links={cyan_left}, cyan_rechts={cyan_right}, ok={ok}")
+                if (
+                    y >= int(h * 0.90)
+                    and int(w * 0.18) <= x < int(w * 0.78)
+                    and g > 120
+                    and g > r + 20
+                    and g > b + 10
+                ):
+                    green_mid += 1
+    # WORLD rechts: Fire-7 ~1800; HD10-City ~6400; Warzone-Rewards ~7700+.
+    ok = cyan_left > 50 and 50 < cyan_right < 7000 and green_mid < 400
+    debug_log(
+        f"City: cyan_links={cyan_left}, cyan_rechts={cyan_right}, "
+        f"green_mid={green_mid}, ok={ok}"
+    )
     return ok, cyan_left, cyan_right
+
+
+def match_start_screen(image_path: str) -> bool:
+    """Erkennt Titel-Screen mit großem cyan „Start“-Button (nach Game-Update).
+
+    City hat unten rechts den WORLD-Button (Cyan) – der Start-Screen nicht.
+    """
+    with Image.open(image_path) as img:
+        img = img.convert("RGB")
+        w, h = img.size
+        start_cyan = 0
+        for y in range(int(h * 0.62), int(h * 0.78)):
+            for x in range(int(w * 0.25), int(w * 0.75)):
+                r, g, b = img.getpixel((x, y))
+                if r < 80 and g > 140 and b > 180:
+                    start_cyan += 1
+        # City-Marker unten rechts (WORLD)
+        cyan_right = 0
+        for y in range(int(h * 0.88), h):
+            for x in range(int(w * 0.75), w):
+                r, g, b = img.getpixel((x, y))
+                if r < 40 and g > 150 and b > 180:
+                    cyan_right += 1
+    ok = start_cyan >= START_BTN_CYAN_MIN and cyan_right < 50
+    debug_log(f"Start-Screen: start_cyan={start_cyan}, cyan_rechts={cyan_right}, ok={ok}")
+    return ok
+
+
+def _start_button_center(image_path: str | None) -> tuple[int, int]:
+    """Mittelpunkt des cyanen Start-Buttons (dynamisch aus Screenshot).
+
+    Nach UI-Updates wandert der Button; feste Ratios allein reichen nicht.
+    Fallback: ``START_BTN_TAP_*_RATIO``.
+    """
+    w, h = SCR_W, SCR_H
+    if image_path:
+        try:
+            with Image.open(image_path) as img:
+                img = img.convert("RGB")
+                w, h = img.size
+                xs: list[int] = []
+                ys: list[int] = []
+                # Untere Bildhälfte, Mitte – ToS-Links und Notice-Icons ausklammern.
+                for y in range(int(h * 0.58), int(h * 0.88)):
+                    for x in range(int(w * 0.18), int(w * 0.82)):
+                        r, g, b = img.getpixel((x, y))
+                        if r < 70 and g > 170 and b > 210:
+                            xs.append(x)
+                            ys.append(y)
+                if len(xs) >= 200:
+                    return sum(xs) // len(xs), sum(ys) // len(ys)
+        except OSError:
+            pass
+    return int(w * START_BTN_TAP_X_RATIO), int(h * START_BTN_TAP_Y_RATIO)
+
+
+def dismiss_start_screen(image_path: str | None = None) -> None:
+    """Tippt den Start-Button und wartet auf den Ladevorgang.
+
+    Unity auf dem Titel-Screen (Update 1.0.334+) ignoriert ``input tap`` und
+    reines DOWN/UP – daher ``unity_tap`` (MOVE-Sequenz).
+    """
+    x, y = _start_button_center(image_path)
+    log(f"Start-Screen – tippe Start via unity_tap ({x},{y})")
+    unity_tap(x, y)
+    time.sleep(POST_START_WAIT_SECONDS)
 
 
 def match_character_dialog(image_path: str) -> bool:
     """Erkennt Story-/Charakter-Dialog (weiße Textbox unten, z.B. Monica).
 
     Blockiert die cyanen City-Buttons; BACK hilft nicht – Tap auf die Box.
+    Alliance-/Ranking-Panels haben ebenfalls viel Weiß – die werden über den
+    cyanen Zurück-Button links unten ausgeschlossen (Untermenü → BACK).
     """
     with Image.open(image_path) as img:
         img = img.convert("RGB")
         w, h = img.size
+        # Untermenü mit Zurück-Button (Alliance/Ranking): kein Char-Dialog.
+        back_cyan = 0
+        for y in range(int(h * 0.88), h):
+            for x in range(0, int(w * 0.25)):
+                r, g, b = img.getpixel((x, y))
+                if r < 40 and g > 150 and b > 180:
+                    back_cyan += 1
+        if back_cyan > 50:
+            debug_log(f"Char-Dialog: skip (back_cyan={back_cyan})")
+            return False
         white = total = 0
         y0, y1 = int(h * 0.72), int(h * 0.95)
         x0, x1 = int(w * 0.05), int(w * 0.98)
@@ -584,8 +988,8 @@ def dismiss_character_dialog(image_path: str | None = None) -> None:
             pass
     x = int(w * CHAR_DIALOG_TAP_X_RATIO)
     y = int(h * CHAR_DIALOG_TAP_Y_RATIO)
-    log(f"Charakter-Dialog – tippe ({x},{y})")
-    tap(x, y)
+    log(f"Charakter-Dialog – tippe via unity_tap ({x},{y})")
+    unity_tap(x, y)
     time.sleep(POST_CHAR_DIALOG_WAIT_SECONDS)
 
 
@@ -647,6 +1051,45 @@ def dismiss_event_popup() -> None:
     time.sleep(POST_EVENT_POPUP_WAIT_SECONDS)
 
 
+def match_todo_list(image_path: str) -> bool:
+    """Erkennt zentriertes To-do-List-Overlay (blauer Rahmen + X + Go-Buttons)."""
+    with Image.open(image_path) as img:
+        img = img.convert("RGB")
+        w, h = img.size
+        blueish = white_x = go_blue = 0
+        for y in range(int(h * 0.18), int(h * 0.72), 2):
+            for x in range(int(w * 0.12), int(w * 0.88), 2):
+                r, g, b = img.getpixel((x, y))
+                if 80 < r < 160 and 130 < g < 210 and b > 180 and b > r + 40:
+                    blueish += 1
+        for y in range(int(h * 0.12), int(h * 0.18), 1):
+            for x in range(int(w * 0.82), int(w * 0.95), 1):
+                r, g, b = img.getpixel((x, y))
+                if r > 220 and g > 220 and b > 220:
+                    white_x += 1
+        for y in range(int(h * 0.45), int(h * 0.65), 2):
+            for x in range(int(w * 0.70), int(w * 0.88), 2):
+                r, g, b = img.getpixel((x, y))
+                if b > 150 and 80 < g < 180 and r < 120:
+                    go_blue += 1
+    ok = (
+        blueish >= TODO_LIST_BLUE_MIN
+        and white_x >= TODO_LIST_WHITE_X_MIN
+        and go_blue >= TODO_LIST_GO_BLUE_MIN
+    )
+    debug_log(
+        f"To-do List: blueish={blueish}, white_x={white_x}, go_blue={go_blue}, ok={ok}"
+    )
+    return ok
+
+
+def dismiss_todo_list() -> None:
+    """Schließt To-do List über das X oben rechts am Overlay."""
+    log(f"To-do List – tippe X ({TODO_LIST_CLOSE_X},{TODO_LIST_CLOSE_Y})")
+    tap(TODO_LIST_CLOSE_X, TODO_LIST_CLOSE_Y)
+    time.sleep(POST_TODO_LIST_WAIT_SECONDS)
+
+
 def match_tips_confirm(image_path: str) -> bool:
     """Erkennt TIPS-Dialog mit einzelnem rotem Confirm-Button (kein Contact/Reconnect)."""
     with Image.open(image_path) as img:
@@ -670,9 +1113,9 @@ def match_tips_confirm(image_path: str) -> bool:
 
 
 def dismiss_tips_confirm() -> None:
-    """Tippt Confirm im TIPS-Dialog."""
-    log(f"TIPS-Confirm – tippe Confirm ({TIPS_CONFIRM_X},{TIPS_CONFIRM_Y})")
-    tap(TIPS_CONFIRM_X, TIPS_CONFIRM_Y)
+    """Tippt Confirm im TIPS-Dialog (Unity: unity_tap, nicht input tap)."""
+    log(f"TIPS-Confirm – tippe Confirm via unity_tap ({TIPS_CONFIRM_X},{TIPS_CONFIRM_Y})")
+    unity_tap(TIPS_CONFIRM_X, TIPS_CONFIRM_Y)
     time.sleep(POST_TIPS_CONFIRM_WAIT_SECONDS)
 
 # ============================================================
@@ -718,7 +1161,25 @@ def match_quit(image_path: str) -> bool:
 # ============================================================
 # STATE MACHINE
 # ============================================================
+def no_restart_requested() -> bool:
+    """True wenn Tagsüber-/Play-Fenster: kein force-stop (Wettrüsten etc.).
+
+    Env ``LASTWAR_NO_RESTART=1`` (auch true/yes). Für manuelle Captures während
+    jemand spielt — Nacht-Cron setzt das Env nicht.
+    """
+    return os.environ.get("LASTWAR_NO_RESTART", "").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
+
+
 def hard_restart_game() -> bool:
+    if no_restart_requested():
+        log("LASTWAR_NO_RESTART=1 – überspringe force-stop/hard_restart")
+        if not game_alive():
+            log("Spiel läuft nicht – starte ohne force-stop")
+            adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
+            time.sleep(12)
+        return True
     log("Beende Spiel hart...")
     adb("shell", "am", "force-stop", PACKAGE)
     time.sleep(3)
@@ -739,6 +1200,9 @@ def stop_game() -> None:
     """Beendet Last War nach abgeschlossenem Capture (force-stop + Home)."""
     if DRY_RUN:
         log("[DRY-RUN] Spiel würde beendet werden")
+        return
+    if no_restart_requested():
+        log("LASTWAR_NO_RESTART=1 – Spiel bleibt laufen (kein force-stop)")
         return
     if not game_alive():
         log("Last War läuft nicht – nichts zu beenden")
@@ -766,13 +1230,25 @@ def ensure_city_view(max_cycles: int = 24) -> bool:
             log(f"Event-Popup erkannt (cyan_links={cl}, cyan_rechts={cr}) – schließe")
             dismiss_event_popup()
             continue
+        # To-do List: City-Cyan bleibt sichtbar; VS-Fallback (520,525) öffnete sie.
+        if match_todo_list(shot):
+            log(f"To-do List erkannt (cyan_links={cl}, cyan_rechts={cr}) – schließe")
+            dismiss_todo_list()
+            continue
         if match_tips_confirm(shot):
+            if cl == 0 and cr == 0:
+                log("TIPS-Match bei leerem HUD – vermutlich Keyguard, entsperre")
+                dismiss_keyguard_if_needed()
+                continue
             log(f"TIPS-Confirm erkannt (cyan_links={cl}, cyan_rechts={cr})")
             dismiss_tips_confirm()
             continue
         if city_ok:
             log(f"City erkannt ✓ (cyan_links={cl}, cyan_rechts={cr})")
             return True
+        # Kein pauschales „cl+cr → BACK“: match_city_state filtert Warzone bereits
+        # (green Grouping/Record, cyan_rechts-Flood). Sonst wird echte City mit
+        # etwas Grün im Footer fälschlich weggeklickt.
         if match_quit(shot):
             log("Quit-Dialog – Cancel")
             tap(QUIT_CANCEL_X, QUIT_CANCEL_Y)
@@ -783,6 +1259,21 @@ def ensure_city_view(max_cycles: int = 24) -> bool:
         if match_connection_error(shot):
             log(f"Keine City (cyan_links={cl}, cyan_rechts={cr}) – Connection-Error")
             dismiss_connection_error()
+            continue
+        # Titel-Screen nach Update: „Start“ tippen (ToS-Hinweis), sonst hängt der
+        # Flow ewig bei cyan_rechts=0 (nur Start-Button-Cyan links).
+        if match_start_screen(shot):
+            log(f"Keine City (cyan_links={cl}, cyan_rechts={cr}) – Start-Screen")
+            dismiss_start_screen(shot)
+            continue
+        # Untermenü (Alliance/Ranking/…): cyaner Zurück links, kein WORLD rechts.
+        # Sonst landet Season/VS nach Kills auf dem Alliance-Panel und matcht
+        # fälschlich den Charakter-Dialog (weiße Panels).
+        # Warzone Duel: Back links + Rewards rechts → cyan_rechts sehr hoch.
+        if cl > 50 and (cr < 50 or cr >= 4000):
+            log(f"Keine City (cyan_links={cl}, cyan_rechts={cr}) – Untermenü BACK")
+            press_back()
+            time.sleep(POST_BACK_WAIT_SECONDS)
             continue
         # Story-Charakter (Monica etc.): weiße Textbox verdeckt City-Cyan.
         # Sofort tippen – BACK und reines Warten bringen nichts.
@@ -808,8 +1299,21 @@ def spiel_vorbereiten(force_restart: bool = True) -> bool:
     if not adb_verbinden():
         return False
     ensure_screen_on()
+    # Tagsüber-Play: LASTWAR_NO_RESTART=1 verhindert force-stop (Wettrüsten).
+    if no_restart_requested():
+        force_restart = False
+    # Vor Restart: Spiel stoppen, DANN Swap freimachen (sonst bleibt Swap ~0
+    # und LMK killt lastwar beim Ranking-Load). kill-all nur ohne lastwar-fg.
     if force_restart:
+        if game_alive():
+            log("Pre-start: stoppe lastwar vor Memory-Free")
+            adb("shell", "am", "force-stop", PACKAGE)
+            time.sleep(2)
+        free_tablet_memory(label="pre-start", wait_s=45.0, aggressive=True)
         hard_restart_game()
+    else:
+        # Ohne Restart: nur leichte Bloat-Kills, kein kill-all.
+        free_tablet_memory(label="pre-start-soft", wait_s=8.0, aggressive=False)
     if not ensure_city_view():
         return False
     # Nach City-Erkennung kurz warten: Spiel lädt nach dem Splash noch Assets
@@ -817,8 +1321,17 @@ def spiel_vorbereiten(force_restart: bool = True) -> bool:
     log(f"Settle {POST_CITY_SETTLE_SECONDS}s nach City...")
     time.sleep(POST_CITY_SETTLE_SECONDS)
     harden_tablet_network()
+    # Bloat (Kindle/AVOD) force-stoppen – kein kill-all, kein langes Swap-Wait.
+    # Langes Warten bei Swap≈0 → LMK killt lastwar (15:16). Hog-Kills + sofort weiter.
+    free_tablet_memory(label="post-city", wait_s=2.0, aggressive=False)
+    if foreground_package() != PACKAGE:
+        log("FEHLER: Spiel weg nach City-Settle – kein Ranking-Start")
+        return False
     adb("shell", "settings", "put", "system", "screen_brightness", "10")
-    log("Spiel vorbereitet ✓")
+    log(
+        f"Spiel vorbereitet ✓ "
+        f"(SwapFree={_meminfo_kb().get('SwapFree', '?')}kB)"
+    )
     return True
 
 # ============================================================
@@ -828,20 +1341,30 @@ def scan_scroll_down() -> None:
     swipe(SCR_W // 2, int(SCR_H * 0.62), SCR_W // 2, int(SCR_H * 0.48), 450)
 
 
-def scan_scroll_down_vs() -> None:
-    # Konservativ: ~2 Zeilen pro Scroll, kein Überspringen
-    swipe(SCR_W // 2, int(SCR_H * 0.62), SCR_W // 2, int(SCR_H * 0.45), 450)
+def scan_scroll_down_vs(*, strong: bool = False) -> None:
+    # Last-known-good (9.10, vollständige VS-Captures): 0.62→0.45 @450ms.
+    # Soft-Scroll-Experimente (0.56→0.50 @950) halfen nicht – Tod war LMK/OOM.
+    cx = SCR_W // 2
+    if strong:
+        swipe(cx, int(SCR_H * 0.62), cx, int(SCR_H * 0.42), 500)
+    else:
+        swipe(cx, int(SCR_H * 0.62), cx, int(SCR_H * 0.45), 450)
 
 def reset_scroll_up() -> None:
-    swipe(SCR_W // 2, int(SCR_H * 0.28), SCR_W // 2, int(SCR_H * 0.82), 500)
+    # Sanfter Up-Scroll: weite Flings (0.28→0.82) crashen VS/Unity auf dem Fire.
+    swipe(SCR_W // 2, int(SCR_H * 0.35), SCR_W // 2, int(SCR_H * 0.70), 700)
 
 def scan_scroll_up() -> None:
     swipe(SCR_W // 2, int(SCR_H * 0.38), SCR_W // 2, int(SCR_H * 0.62), 450)
 
 
-def reset_list_to_top(label: str) -> None:
-    log(f"Reset {label} ({RESET_SCROLL_COUNT}x nach oben)")
-    for i in range(RESET_SCROLL_COUNT):
+def reset_list_to_top(label: str, count: int | None = None) -> None:
+    n = RESET_SCROLL_COUNT if count is None else count
+    log(f"Reset {label} ({n}x nach oben)")
+    for i in range(n):
+        if foreground_package() != PACKAGE:
+            log(f"{label} Reset abgebrochen – Spiel weg bei Scroll {i+1}")
+            return
         reset_scroll_up()
         time.sleep(RESET_SCROLL_PAUSE)
     log(f"{label} Reset ✓")
@@ -865,8 +1388,8 @@ def capture_screenshots(prefix: str, max_shots: int = 60, direction: str = "down
     Listenende: dhash-Distanz < progress_threshold nach mehreren aufeinanderfolgenden
     Scrolls ohne sichtbare Änderung (bei ``down_vs`` strenger: 5 statt 3).
     ``min_shots``: frühes Listenende erst nach dieser Anzahl Screens erlauben
-    (VS braucht ~35+ Shots für ~95 Allianz-Mitglieder).
-    direction: "down" (Standard) oder "down_vs" (kleinere Schritte für VS-Liste)
+    (VS: typisch 18 – Fire crasht oft früher; Analyze warnt bei Lücken).
+    direction: "down" (Standard) oder "down_vs" (VS-Profil + Memory-Pausen)
     """
     day_dir = os.path.join(CAPTURE_DIR, datetime.now().strftime("%Y%m%d"))
     os.makedirs(day_dir, exist_ok=True)
@@ -876,8 +1399,30 @@ def capture_screenshots(prefix: str, max_shots: int = 60, direction: str = "down
     stall_limit = 5 if direction == "down_vs" else 3
 
     for i in range(max_shots):
+        if foreground_package() != PACKAGE:
+            log(f"{prefix}: Spiel weg vor Screenshot {i+1} – Capture abgebrochen")
+            return shots
+
         shot_path = os.path.join(day_dir, f"{prefix}_{i:02d}.png")
         screenshot_to_path(shot_path)
+
+        # TIPS (z. B. „account active on different device“) blockiert Scroll/Filter;
+        # Confirm tippen und denselben Slot neu aufnehmen, sonst erkennt dhash
+        # fälschlich Listenende auf dem eingefrorenen Dialog.
+        if match_tips_confirm(shot_path):
+            log(f"{prefix}: TIPS-Dialog bei Screenshot {i+1} – Confirm")
+            dismiss_tips_confirm()
+            if foreground_package() != PACKAGE:
+                log(f"{prefix}: Spiel weg nach TIPS-Confirm – Capture abgebrochen")
+                return shots
+            screenshot_to_path(shot_path)
+            if match_tips_confirm(shot_path):
+                log(f"{prefix}: TIPS bleibt nach Confirm – Capture abgebrochen")
+                shots.append(shot_path)
+                return shots
+            no_progress = 0
+            prev_hash = None
+
         shots.append(shot_path)
         log(f"{prefix}: Screenshot {i+1}")
 
@@ -898,12 +1443,28 @@ def capture_screenshots(prefix: str, max_shots: int = 60, direction: str = "down
 
         if i < max_shots - 1:
             if direction == "down_vs":
-                scan_scroll_down_vs()
+                scan_scroll_down_vs(strong=no_progress >= 3)
+                # Atmung ohne force-stop in der Liste (LMK bei Swap≈0).
+                time.sleep(3.0)
+                if (i + 1) % 5 == 0:
+                    swap_now = _meminfo_kb().get("SwapFree", 0)
+                    if swap_now < _SWAP_FREE_SCROLL_MIN_KB:
+                        log(
+                            f"{prefix}@{i+1}: Swap eng "
+                            f"(SwapFree={swap_now}kB) – lange Atmung"
+                        )
+                        time.sleep(8.0)
+                    else:
+                        time.sleep(3.0)
+                if foreground_package() != PACKAGE:
+                    log(f"{prefix}: Spiel weg nach Scroll {i+1} – Capture abgebrochen")
+                    return shots
             elif direction == "up":
                 scan_scroll_up()
+                time.sleep(1.4)
             else:
                 scan_scroll_down()
-            time.sleep(1.4)
+                time.sleep(1.4)
 
     return shots
 

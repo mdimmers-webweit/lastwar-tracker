@@ -37,12 +37,13 @@ Mitgliederliste **`DawN - Base`** wird aus Kills fortgeschrieben (Active + neue 
 - Sheet-Zugriff fest über `SHEET_ID` in `src/analyze/base.py` (nicht per Name öffnen)
 - Vision-Modell: `claude-haiku-4-5` nur bei unklaren lokalen OCR-Ergebnissen
 - Cron kurz **vor** Spiel-Reset für VS/Donations; Kills nach Reset; Analyze danach — Details in `README.md`
+- **Nacht-Cron ist primär.** Tagsüber / Wettrüsten / manuelles Spielen: **kein Capture ohne explizites OK** (force-stop killt laufende Kämpfe). Bei Bedarf `LASTWAR_NO_RESTART=1` (kein force-stop/Restart, Spiel bleibt nach Capture an).
 
 ## Secrets / Runtime (nicht committen, nicht anfassen ohne Bedarf)
 
 `config/api_key.txt`, `config/google_service_account.json`, `config/notify.json` — Geheimnisse.
 Laufzeit: `captures/`, `screenshots/`, `results/`, `*.log`, `capture.lock`.
-Env: `LASTWAR_TABLET_IP` (Default `192.168.178.98`).
+Env: `LASTWAR_TABLET_IP` (Default `192.168.178.167`), `LASTWAR_TABLET_PORT` (Wireless-ADB, Default `37485`, kann nach Reboot wechseln); `LASTWAR_NO_RESTART=1` für Play-Fenster ohne force-stop.
 
 ## Beim Ändern beachten
 

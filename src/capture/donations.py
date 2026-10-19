@@ -29,19 +29,19 @@ from src.capture.base import (
     log,
 )
 
-COORDS_ALLIANCE         = (558, 724)
-COORDS_STRENGTH_RANKING = (488, 758)
+COORDS_ALLIANCE         = (1116, 1358)
+COORDS_STRENGTH_RANKING = (976, 1421)
 
 # Donation-Tab kann durch UI-Änderungen (z. B. Season-Timer) leicht wandern.
 DONATION_TAB_CANDIDATES: list[tuple[int, int]] = [
-    (483, 112),
-    (510, 108),
-    (455, 112),
-    (530, 105),
-    (483,  95),
-    (483, 128),
-    (500, 125),
-    (460, 125),
+    (966, 210),
+    (1020, 203),
+    (910, 210),
+    (1060, 197),
+    (966, 178),
+    (966, 240),
+    (1000, 234),
+    (920, 234),
 ]
 
 MAX_CAPTURE_ATTEMPTS   = 4

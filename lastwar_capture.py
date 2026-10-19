@@ -43,6 +43,8 @@ def main() -> int:
 
     adb_ok = False
     try:
+        # file_lock: flock + finally (PID wird geleert) – kein stale Hold.
+        # Parallel-Jobs → BlockingIOError „Bereits aktiv“ (z. B. season vs kills).
         with file_lock(LOCK_FILE):
             init_refs()
 
@@ -104,6 +106,8 @@ def main() -> int:
         alert_capture_failed(args.mode, f"{e}\n\n{traceback.format_exc()}")
         return 1
     finally:
+        # stop_game force-stoppt; LASTWAR_NO_RESTART=1 lässt das Spiel laufen
+        # (Wettrüsten/Play-Fenster). Nacht-Cron setzt das Env nicht.
         if adb_ok:
             base.stop_game()
 

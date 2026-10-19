@@ -9,6 +9,7 @@ import os
 import time
 from datetime import datetime
 
+import pytesseract
 from PIL import Image
 
 from src.capture.base import (
@@ -27,37 +28,37 @@ from src.capture.base import (
     capture_screenshots,
 )
 
-COORDS_ALLIANCE = (558, 724)
-COORDS_SEASON_CONTRIBUTIONS = (446, 744)
-COORDS_SEASON_TOTAL_TAB = (396, 146)
+COORDS_ALLIANCE = (1116, 1358)
+COORDS_SEASON_CONTRIBUTIONS = (892, 1395)
+COORDS_SEASON_TOTAL_TAB = (792, 274)
 
 SEASON_CATEGORIES = [
     {
         "key": "support",
         "sheet": "Season - Mutual Assistance",
         "name": "Mutual Assistance",
-        "ui_candidates": ((78, 103), (84, 103), (74, 103)),
+        "ui_candidates": ((156, 193), (168, 193), (148, 193)),
         "manifest_prefix": "season_support",
     },
     {
         "key": "cleanup",
         "sheet": "Season - Clean Up",
         "name": "Clean Up",
-        "ui_candidates": ((214, 103), (223, 103), (205, 103)),
+        "ui_candidates": ((428, 193), (446, 193), (410, 193)),
         "manifest_prefix": "season_cleanup",
     },
     {
         "key": "conquest",
         "sheet": "Season - Conquest",
         "name": "Conquest",
-        "ui_candidates": ((361, 103), (372, 103), (350, 103)),
+        "ui_candidates": ((722, 193), (744, 193), (700, 193)),
         "manifest_prefix": "season_conquest",
     },
     {
         "key": "defeat",
         "sheet": "Season - Defeat",
         "name": "Defeat",
-        "ui_candidates": ((511, 103), (522, 103), (500, 103)),
+        "ui_candidates": ((1022, 193), (1044, 193), (1000, 193)),
         "manifest_prefix": "season_defeat",
     },
 ]
@@ -122,28 +123,63 @@ def _open_alliance_menu() -> bool:
 
 
 def _scroll_alliance_menu_to_season() -> None:
-    swipe(300, 820, 300, 360, 500)
+    # Nach UI 1.0.334 liegen Season Contributions weiter unten (unter Official Skill).
+    # Ein Swipe reicht oft nicht – dann trifft der Tap Strength Ranking.
+    swipe(600, 1538, 600, 562, 550)
+    time.sleep(1.5)
+    swipe(600, 1538, 600, 675, 500)
     time.sleep(2.0)
 
 
-def _open_season_contributions() -> bool:
+def _is_offseason_alliance_menu(image_path: str) -> bool:
+    """True wenn Alliance-Menü erkennbar ist, aber Season Contributions fehlt (Offseason)."""
+    try:
+        text = pytesseract.image_to_string(Image.open(image_path)).lower()
+    except Exception:
+        return False
+    if "season" in text or "contribution" in text:
+        return False
+    markers = ("alliance", "strength", "settings", "assemble", "events", "tech", "help")
+    return any(m in text for m in markers)
+
+
+def _open_season_contributions() -> bool | None:
+    """True = geöffnet, False = Fehler, None = Offseason (Menüeintrag fehlt)."""
     if not _open_alliance_menu():
         return False
-    _scroll_alliance_menu_to_season()
-    log("→ Season Contributions")
-    tap(*COORDS_SEASON_CONTRIBUTIONS)
-    time.sleep(4.0)
-    if foreground_package() != PACKAGE:
-        return False
-    log("→ Season Total Ranking")
-    tap(*COORDS_SEASON_TOTAL_TAB)
-    time.sleep(2.0)
-    if foreground_package() != PACKAGE:
-        return False
-    check = screenshot_temp("season_screen_check")
-    if is_season_ranking_screen(check):
-        log("Saisonbeitrags-Ranking bestätigt ✓")
-        return True
+    season_taps = (
+        COORDS_SEASON_CONTRIBUTIONS,
+        (900, 1275),
+        (900, 1500),
+        (924, 1388),
+    )
+    for attempt, (sx, sy) in enumerate(season_taps, start=1):
+        if attempt > 1:
+            _return_to_city()
+            if not _open_alliance_menu():
+                return False
+        _scroll_alliance_menu_to_season()
+        if attempt == 1:
+            menu = screenshot_temp("season_alliance_menu")
+            if _is_offseason_alliance_menu(menu):
+                log("Offseason – Season übersprungen")
+                _return_to_city()
+                return None
+        log(f"→ Season Contributions @ ({sx},{sy}) [{attempt}/{len(season_taps)}]")
+        tap(sx, sy)
+        time.sleep(4.0)
+        if foreground_package() != PACKAGE:
+            return False
+        log("→ Season Total Ranking")
+        tap(*COORDS_SEASON_TOTAL_TAB)
+        time.sleep(2.0)
+        if foreground_package() != PACKAGE:
+            return False
+        check = screenshot_temp("season_screen_check")
+        if is_season_ranking_screen(check):
+            log("Saisonbeitrags-Ranking bestätigt ✓")
+            return True
+        log("Saisonbeitrags-Ranking nicht erkannt – nächster Kandidat")
     log("FEHLER: Saisonbeitrags-Ranking nicht erkannt")
     _return_to_city()
     return False
@@ -185,7 +221,10 @@ def capture_season_contributions(restart: bool = True) -> list[str]:
             raise RuntimeError("Spiel konnte nicht vorbereitet werden")
 
         log(f"Saisonbeiträge-Capture Versuch {attempt}/{MAX_CAPTURE_ATTEMPTS}")
-        if not _open_season_contributions():
+        opened = _open_season_contributions()
+        if opened is None:
+            return []  # Offseason: exit 0, kein Retry/Alert
+        if not opened:
             log("Saisonbeiträge-Navigation fehlgeschlagen – neuer Versuch")
             continue
 

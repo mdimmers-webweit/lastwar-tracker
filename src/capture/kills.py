@@ -11,9 +11,9 @@ from src.capture.base import (
     capture_screenshots, save_manifest, tap, log,
 )
 
-COORDS_ALLIANCE          = (558, 724)
-COORDS_STRENGTH_RANKING  = (488, 758)
-COORDS_KILLS_TAB         = (313, 116)
+COORDS_ALLIANCE          = (1116, 1358)
+COORDS_STRENGTH_RANKING  = (976, 1421)
+COORDS_KILLS_TAB         = (626, 218)
 
 MAX_CAPTURE_ATTEMPTS = 4
 
