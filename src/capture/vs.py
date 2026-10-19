@@ -430,7 +430,11 @@ def _vs_has_alliance_filter(img: Image.Image) -> bool:
     w, h = img.size
     ally = img.crop((int(w * 0.50), int(h * 0.88), int(w * 0.95), int(h * 0.99)))
     text = _ocr_crop(ally).upper().replace(" ", "").replace("\n", "")
-    return "YOURALLIANCE" in text
+    return (
+        "YOURALLIANCE" in text
+        or "DEINEALLIANZ" in text
+        or ("ALLIANZ" in text and "DEINE" in text)
+    )
 
 
 def _alliance_filter_is_on(image_path: str | None = None) -> bool:
@@ -517,6 +521,9 @@ def is_vs_ranking_screen(image_path: str) -> bool:
             return False
         # Reines RANKING (nicht STRENGTHRANKING) ist der VS-/Daily-Rank-Titel.
         if title == "RANKING" or (title.startswith("RANKING") and "STRENGTH" not in title):
+            return True
+        # Deutsche UI: „Rang“ statt „Ranking“.
+        if title == "RANG" or title.startswith("RANG"):
             return True
 
         orange = _vs_orange_daily_count(img)
