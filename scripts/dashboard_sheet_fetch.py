@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -27,6 +27,7 @@ from src.analyze.activity import (  # noqa: E402
     VS_DAILY_MIN,
     VS_SAVE_MIN,
     _legend_key_for_label,
+    _ratio,
     activity_kpi,
     compute_vs_flags,
     load_activity_inputs,
@@ -34,6 +35,7 @@ from src.analyze.activity import (  # noqa: E402
     load_config_rows,
     season_activity,
 )
+from src.analyze.season_contributions import SEASON_CATEGORIES  # noqa: E402
 from src.analyze.base import (  # noqa: E402
     MEMBER_ACTIVE_COL,
     MEMBER_NAME_COL,
@@ -210,15 +212,23 @@ def _format_kpi_display(score: float) -> str:
 
 
 def _kills_wow_by_key() -> dict[str, dict]:
+    """Kill stand + week-over-week Δ for UI and activity_kpi.
+
+    Kills only rise (or stay flat). With one KW column there is no Δ yet.
+    Steepness = how large the positive Δ is vs. alliance max Δ (flach/mittel/steil).
+    """
     ws = get_or_create_worksheet("Kills")
     values = ws.get_all_values()
     if len(values) < 2:
         return {}
     header = values[0]
-    out: dict[str, dict] = {}
+    raw: list[tuple[str, int, int | None]] = []
     for row in values[1:]:
         name = str(row[0]).strip() if row else ""
         if not name or name.startswith("="):
+            continue
+        pk = name_key(name)
+        if not pk:
             continue
         nums: list[int] = []
         for i in range(1, min(len(row), len(header))):
@@ -230,18 +240,53 @@ def _kills_wow_by_key() -> dict[str, dict]:
         if not nums:
             continue
         latest = nums[-1]
-        previous = nums[-2] if len(nums) >= 2 else 0
-        delta = latest - previous
-        if previous <= 0:
-            pct_frac = None
-            disp = "00%" if delta <= 0 else "+100%"
+        if len(nums) < 2:
+            raw.append((pk, latest, None))
+            continue
+        previous = nums[-2]
+        # Kill totals do not shrink — clamp negative OCR noise to 0 gain.
+        delta = max(latest - previous, 0) if previous >= 0 else None
+        raw.append((pk, latest, delta))
+
+    max_delta = max((d for _pk, _abs, d in raw if d is not None and d > 0), default=0)
+
+    out: dict[str, dict] = {}
+    for pk, absolute, delta in raw:
+        if delta is None:
+            out[pk] = {
+                "display": _format_de_int(absolute),
+                "pct": None,
+                "absolute": absolute,
+                "delta": None,
+                "trend": "unknown",
+                "steep": None,
+            }
+            continue
+        prev = absolute - delta
+        pct_frac = (delta / prev) if prev > 0 else None
+        if delta <= 0:
+            trend = "flat"
+            steep = "flat"
         else:
-            pct_frac = delta / previous
-            sign = "+" if pct_frac >= 0 else "-"
-            disp = f"{sign}{abs(pct_frac) * 100:02.0f}%"
-        pk = name_key(name)
-        if pk:
-            out[pk] = {"display": disp, "pct": pct_frac}
+            trend = "up"
+            if max_delta <= 0:
+                steep = "mild"
+            else:
+                ratio = delta / max_delta
+                if ratio >= 0.66:
+                    steep = "steep"
+                elif ratio >= 0.33:
+                    steep = "mild"
+                else:
+                    steep = "flat"
+        out[pk] = {
+            "display": f"+{_format_de_int(delta)}" if delta > 0 else "±0",
+            "pct": pct_frac,
+            "absolute": absolute,
+            "delta": delta,
+            "trend": trend,
+            "steep": steep,
+        }
     return out
 
 
@@ -282,6 +327,56 @@ def _vs_meta_from_sheet() -> dict[str, str]:
     return meta
 
 
+def _attach_season_cats(members: list[dict], inputs: dict) -> None:
+    """Per-member Latest + ratio for the four Season contribution tabs."""
+    season_latest = inputs.get("season_latest") or {}
+    season_max = inputs.get("season_max") or {}
+    season_weights = inputs.get("season_weights") or {}
+    matched = 0
+    for member in members:
+        name = str(member.get("name") or "").strip()
+        pk = name_key(name) if name else ""
+        cats: dict[str, dict] = {}
+        any_pts = False
+        for cat in SEASON_CATEGORIES:
+            tab = cat["tab"]
+            key = cat["key"]
+            pts = int(season_latest.get(tab, {}).get(pk, 0) or 0) if pk else 0
+            mx = int(season_max.get(tab, 0) or 0)
+            ratio = _ratio(pts, mx)
+            if pts > 0:
+                any_pts = True
+            cats[key] = {
+                "label": cat["label"],
+                "tab": tab,
+                "pts": pts if pts > 0 else None,
+                "pct": ratio if mx > 0 else None,
+                "weight": float(season_weights.get(tab, cat["weight"])),
+            }
+        member["season_cats"] = cats
+        if any_pts:
+            matched += 1
+    if members:
+        print(
+            f"attach_season_cats: {matched}/{len(members)} members with Season points",
+            file=sys.stderr,
+        )
+
+
+def attach_season_cats_to_members(payload: dict, inputs: dict | None = None) -> None:
+    """Join Season category Latest/ratio onto each member (mutates)."""
+    members = payload.get("members") or []
+    if not members:
+        return
+    if inputs is None:
+        try:
+            inputs = load_activity_inputs()
+        except Exception as exc:
+            print(f"attach_season_cats skipped ({exc})", file=sys.stderr)
+            return
+    _attach_season_cats(members, inputs)
+
+
 def enrich_members_kpis(members: list[dict]) -> dict[str, str]:
     """Activity/Season/VS-Flags und Hilfsmetriken aus Tabs + Config (ohne Dashboard-Sheet)."""
     inputs = load_activity_inputs()
@@ -313,6 +408,10 @@ def enrich_members_kpis(members: list[dict]) -> dict[str, str]:
         if wow:
             member["kills"] = wow["display"]
             member["kills_pct"] = wow.get("pct")
+            member["kills_abs"] = wow.get("absolute")
+            member["kills_delta"] = wow.get("delta")
+            member["kills_trend"] = wow.get("trend")
+            member["kills_steep"] = wow.get("steep")
 
         t1 = t1_map.get(pk) or t1_map.get(sk)
         if t1:
@@ -322,6 +421,8 @@ def enrich_members_kpis(members: list[dict]) -> dict[str, str]:
         level = str(trial.get("level") or "").strip()
         if level:
             member["events"] = level
+
+    _attach_season_cats(members, inputs)
 
     meta = _vs_meta_from_sheet()
     vs_week = load_vs_week()
@@ -335,7 +436,9 @@ def enrich_members_kpis(members: list[dict]) -> dict[str, str]:
         eff = int(vs_week.get("elevated_min") or VS_DAILY_MIN)
         meta["VSWeekMin"] = _format_de_int(eff)
     else:
-        meta["VSWeekMin"] = _format_de_int(VS_SAVE_MIN)
+        meta["VSWeekMin"] = (
+            f"MO–DO {_format_de_int(VS_SAVE_MIN)} · FR–SA OFFEN"
+        )
     return meta
 
 
@@ -857,6 +960,7 @@ def _empty_member_row(*, role: str, name: str, active: bool) -> dict:
         "cs": None,
         "season_activity": None,
         "season_display": "",
+        "season_cats": {},
         "activity": None,
         "activity_display": "",
         "vs_flag": "",
@@ -958,25 +1062,144 @@ def _dashboard_meta_formatted(ws) -> dict[str, str]:
 
 
 def fetch_sheet_matrices() -> dict:
-    """VS/Kills/Donations/Compare matrices only (for CSV fallback export)."""
+    """VS/Kills/Donations/Compare matrices only (for CSV fallback export).
+
+    Season categories are joined onto members via load_activity_inputs()
+    (attach_season_cats) — no extra sheet reads here.
+    """
     vs_vals = get_or_create_worksheet("VS").get_all_values()
     kills_vals = get_or_create_worksheet("Kills").get_all_values()
     donations_vals = get_or_create_worksheet("Donations").get_all_values()
     compare_vals = get_or_create_worksheet("VS Compare").get_all_values()
+    opp_vals = get_or_create_worksheet("VS Opponent").get_all_values()
     missing_vals = get_or_create_worksheet("Missing Entries").get_all_values()
     return {
         "vs": parse_vs_sheet(vs_vals),
         "vs_compare": parse_vs_compare(compare_vals),
+        "vs_opponent": parse_vs_sheet(opp_vals, recent_days=RECENT_MATRIX_COLS),
         "kills": parse_name_matrix(kills_vals, recent=RECENT_MATRIX_COLS, date_filter=_kw_label),
         "donations": parse_vs_sheet(donations_vals, recent_days=RECENT_MATRIX_COLS),
         "missing_entries": parse_missing_entries(missing_vals),
     }
 
 
+def _vs_week_sum_from_values(values: dict, year: int, week: int) -> int:
+    """Sum VS day scores whose ISO labels fall in (year, week)."""
+    total = 0
+    for lab, raw in (values or {}).items():
+        if not _iso_date_label(lab) or raw is None:
+            continue
+        try:
+            y, m, d = (int(p) for p in str(lab).split("-", 2))
+            ic = date(y, m, d).isocalendar()
+        except (TypeError, ValueError):
+            continue
+        if ic[0] == year and ic[1] == week:
+            try:
+                total += int(raw)
+            except (TypeError, ValueError):
+                continue
+    return total
+
+
+def attach_vs_scores_to_members(payload: dict) -> None:
+    """Join sheets.vs Latest / week sum onto each member (mutates).
+
+    Members historically only carried vs_flag; the UI resolves points via sheets.vs
+    at runtime. Attaching vs_latest / vs_week_sum makes Woche/Gesamt self-contained
+    even if the sheet join path fails in the browser.
+    """
+    sheets = payload.get("sheets") or {}
+    vs_block = sheets.get("vs") or {}
+    rows = vs_block.get("rows") or []
+    members = payload.get("members") or []
+    if not members:
+        return
+
+    meta = payload.get("meta") or {}
+    try:
+        year = int(meta.get("VSWeekYear") or 0)
+        week = int(meta.get("VSWeekNumber") or 0)
+    except (TypeError, ValueError):
+        year = 0
+        week = 0
+
+    corrections = load_name_corrections()
+    by_key: dict[str, dict] = {}
+    for row in rows:
+        raw = str(row.get("name") or "").strip()
+        if not raw:
+            continue
+        for key in {
+            _roster_dedupe_key(raw, corrections),
+            name_key(raw),
+            sheet_name_key(raw),
+            latin_homoglyph_name_key(raw),
+        }:
+            if key and key not in by_key:
+                by_key[key] = row
+
+    matched = 0
+    for member in members:
+        name = str(member.get("name") or "").strip()
+        row = None
+        if name:
+            for key in {
+                _roster_dedupe_key(name, corrections),
+                name_key(name),
+                sheet_name_key(name),
+                latin_homoglyph_name_key(name),
+            }:
+                if key and key in by_key:
+                    row = by_key[key]
+                    break
+        if not row:
+            member["vs_latest"] = None
+            member["vs_week_sum"] = None
+            member["vs_days"] = {}
+            continue
+
+        latest = row.get("latest")
+        try:
+            latest_i = int(latest) if latest is not None else None
+        except (TypeError, ValueError):
+            latest_i = None
+
+        day_vals: dict[str, int] = {}
+        for lab, raw in (row.get("values") or {}).items():
+            if not _iso_date_label(lab) or raw is None:
+                continue
+            try:
+                day_vals[str(lab)] = int(raw)
+            except (TypeError, ValueError):
+                continue
+
+        week_sum = 0
+        if year > 0 and week > 0:
+            week_sum = _vs_week_sum_from_values(day_vals, year, week)
+        # Sheet Latest is the week stand when only one day column exists.
+        if week_sum <= 0 and latest_i:
+            week_sum = latest_i
+
+        member["vs_latest"] = latest_i
+        member["vs_week_sum"] = week_sum if week_sum > 0 else latest_i
+        member["vs_days"] = day_vals
+        matched += 1
+
+    if rows:
+        print(
+            f"attach_vs_scores: {matched}/{len(members)} members with VS points "
+            f"(sheet rows={len(rows)}, week={year}-W{week})",
+            file=sys.stderr,
+        )
+
+
 def attach_sheet_matrices(payload: dict) -> None:
     """Merge live sheet tabs into payload (mutates). Keeps CSV member rows if present."""
     try:
         payload["sheets"] = {**(payload.get("sheets") or {}), **fetch_sheet_matrices()}
+        attach_vs_scores_to_members(payload)
+        attach_season_cats_to_members(payload)
     except Exception as exc:
         print(f"Sheet matrix attach skipped ({exc})", file=sys.stderr)
 
@@ -993,6 +1216,7 @@ def fetch_all_tabs() -> dict:
     kills_vals = get_or_create_worksheet("Kills").get_all_values()
     donations_vals = get_or_create_worksheet("Donations").get_all_values()
     compare_vals = get_or_create_worksheet("VS Compare").get_all_values()
+    opp_vals = get_or_create_worksheet("VS Opponent").get_all_values()
     missing_vals = get_or_create_worksheet("Missing Entries").get_all_values()
     ocr_vals = get_or_create_worksheet("OCR Issues").get_all_values()
     ds_vals = get_or_create_worksheet("DS - Master").get_all_values()
@@ -1009,6 +1233,8 @@ def fetch_all_tabs() -> dict:
         cs_rows=(cs_block or {}).get("rows") or [],
         events_members=(events_block or {}).get("members") or [],
     )
+    # enrich_members_kpis → load_activity_inputs already reads the 4 Season tabs
+    # and attaches member.season_cats (no second Season get_all_values here).
     meta.update(enrich_members_kpis(members))
 
     summary = _recompute_summary(members)
@@ -1017,6 +1243,7 @@ def fetch_all_tabs() -> dict:
     sheets = {
         "vs": parse_vs_sheet(vs_vals),
         "vs_compare": parse_vs_compare(compare_vals),
+        "vs_opponent": parse_vs_sheet(opp_vals, recent_days=RECENT_MATRIX_COLS),
         "kills": parse_name_matrix(kills_vals, recent=RECENT_MATRIX_COLS, date_filter=_kw_label),
         "donations": parse_vs_sheet(donations_vals, recent_days=RECENT_MATRIX_COLS),
         "missing_entries": parse_missing_entries(missing_vals),
@@ -1032,7 +1259,9 @@ def fetch_all_tabs() -> dict:
         "members": members,
         "summary": summary,
     }
-    return finalize_dashboard_payload({**core, "sheets": sheets})
+    payload = finalize_dashboard_payload({**core, "sheets": sheets})
+    attach_vs_scores_to_members(payload)
+    return payload
 
 
 def load_links_config() -> dict:
@@ -1105,10 +1334,12 @@ def _merge_dashboard_member(primary: dict, other: dict, canon_name: str) -> dict
         _prefer_display_name(canon_name, str(other.get("name") or "")),
     )
     merged["active"] = bool(merged.get("active")) or bool(other.get("active"))
-    for field in ("donations", "thp"):
+    for field in ("donations", "thp", "vs_latest", "vs_week_sum"):
         a, b = merged.get(field), other.get(field)
         if isinstance(a, (int, float)) and isinstance(b, (int, float)):
             merged[field] = max(a, b)
+        elif a is None and b is not None:
+            merged[field] = b
     for field in ("activity", "season_activity", "kills_pct"):
         a, b = merged.get(field), other.get(field)
         if a is None:

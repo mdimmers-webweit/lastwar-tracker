@@ -99,52 +99,76 @@ def get_or_create_worksheet(tab_name: str, rows: int = 200, cols: int = 50):
 # ============================================================
 # HILFSFUNKTIONEN
 # ============================================================
-def name_key(name: str) -> str:
-    s = unicodedata.normalize("NFKD", name)
-    s = "".join(c for c in s if not unicodedata.combining(c))
-    s = s.lower().strip()
-    s = re.sub(r"[^a-z0-9]", "", s)
-    return s
 
-
-# Kyrillische Buchstaben, die in Tags wie lateinische Zeichen aussehen (H/Н, I/И, …).
-_CYRILLIC_LATIN_CONFUSABLES: dict[int, str] = {
-    0x0410: "A",
-    0x0430: "a",
-    0x0412: "B",
-    0x0415: "E",
-    0x0435: "e",
-    0x0418: "I",
-    0x0438: "i",
-    0x041A: "K",
-    0x043A: "k",
-    0x041C: "M",
-    0x043C: "m",
-    0x041D: "H",
-    0x043D: "h",
-    0x041E: "O",
-    0x043E: "o",
-    0x0420: "P",
-    0x0440: "p",
-    0x0421: "C",
-    0x0441: "c",
-    0x0422: "T",
-    0x0442: "t",
-    0x0423: "Y",
-    0x0443: "y",
-    0x0425: "X",
-    0x0445: "x",
+# Homoglyphs for *matching* only (display names stay untouched):
+# Cyrillic lookalikes (А/A, М/M, …), Arabic-Indic digits → ASCII.
+_HOMOGLYPH_MAP: dict[int, str] = {
+    # Cyrillic → Latin confusables
+    0x0410: "A", 0x0430: "a",  # А а
+    0x0412: "B",               # В
+    0x0415: "E", 0x0435: "e",  # Е е
+    0x0418: "I", 0x0438: "i",  # И и
+    0x041A: "K", 0x043A: "k",  # К к
+    0x041C: "M", 0x043C: "m",  # М м
+    0x041D: "H", 0x043D: "h",  # Н н
+    0x041E: "O", 0x043E: "o",  # О о
+    0x0420: "P", 0x0440: "p",  # Р р
+    0x0421: "C", 0x0441: "c",  # С с
+    0x0422: "T", 0x0442: "t",  # Т т
+    0x0423: "Y", 0x0443: "y",  # У у
+    0x0425: "X", 0x0445: "x",  # Х х
+    # Stroke-O often OCR'd as O / used in tags like MAJØR
+    0x00D8: "O", 0x00F8: "o",  # Ø ø
+    # Arabic-Indic digits
+    0x0660: "0", 0x0661: "1", 0x0662: "2", 0x0663: "3", 0x0664: "4",
+    0x0665: "5", 0x0666: "6", 0x0667: "7", 0x0668: "8", 0x0669: "9",
+    # Extended Arabic-Indic (Persian/Urdu)
+    0x06F0: "0", 0x06F1: "1", 0x06F2: "2", 0x06F3: "3", 0x06F4: "4",
+    0x06F5: "5", 0x06F6: "6", 0x06F7: "7", 0x06F8: "8", 0x06F9: "9",
 }
+# Back-compat alias used by older call sites / comments.
+_CYRILLIC_LATIN_CONFUSABLES = _HOMOGLYPH_MAP
+
+
+def _is_name_key_char(c: str) -> bool:
+    """Letter or number in any script (Latin/Cyrillic/Arabic/CJK/…)."""
+    cat = unicodedata.category(c)
+    return cat.startswith("L") or cat.startswith("N")
+
+
+def _strip_edge_ocr_junk(raw: str) -> str:
+    """Drop leading/trailing punctuation/symbols; keep all-script letters/digits."""
+    if not raw:
+        return raw
+    start, end = 0, len(raw)
+    while start < end and not _is_name_key_char(raw[start]):
+        start += 1
+    while end > start and not _is_name_key_char(raw[end - 1]):
+        end -= 1
+    return raw[start:end]
+
+
+def name_key(name: str) -> str:
+    """Match key for OCR ↔ Base / Corrections (not a display name).
+
+    - Keeps letters/digits from all scripts (Latin, Cyrillic, Arabic, CJK, …).
+    - Maps common homoglyphs (Cyrillic А→a, Arabic digits → ASCII) so lookalike
+      OCR collides with Latin Base names without changing stored display text.
+    - Strips punctuation/symbols (❤, ``>``, …); OCR garbage suffixes like
+      ``UO>`` / ``UG)>`` belong in *Name Corrections*, not identity.
+    """
+    if not name:
+        return ""
+    s = unicodedata.normalize("NFKD", str(name))
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    s = "".join(_HOMOGLYPH_MAP.get(ord(c), c) for c in s)
+    s = s.casefold().strip()
+    return "".join(c for c in s if _is_name_key_char(c))
 
 
 def latin_homoglyph_name_key(name: str) -> str:
-    """``name_key`` nach Ersetzen kyrillisch→lateinisch verwechselbarer Zeichen."""
-    if not name:
-        return ""
-    mapped = "".join(
-        _CYRILLIC_LATIN_CONFUSABLES.get(ord(c), c) for c in str(name)
-    )
-    return name_key(mapped)
+    """Alias: ``name_key`` already applies Cyrillic/digit homoglyphs."""
+    return name_key(name)
 
 
 def sheet_name_key(name: str) -> str:
@@ -346,9 +370,10 @@ def _resolve_correction_chain(name: str, corrections: dict[str, str], max_depth:
 def resolve_ocr_name(raw: str, corrections: dict[str, str]) -> str:
     """OCR-Rohname → korrigierter Spielername.
 
-    Reihenfolge: exakter Treffer (case-insensitiv) → führendes OCR-Müll-Zeichen
-    entfernen ({, «, @, …) → name_key-Index → Fuzzy-Match gegen bekannte
-    Correction-Keys (z. B. ``tsmyfault`` ≈ ``Itsmyfault`` → Icey786).
+    Reihenfolge: exakter Treffer (case-insensitiv) → Rand-OCR-Müll
+    ({, «, ``>``, …; keine Buchstaben anderer Schriften!) → name_key-Index
+    → Fuzzy-Match gegen bekannte Correction-Keys
+    (z. B. ``tsmyfault`` ≈ ``Itsmyfault`` → Icey786).
     """
     raw = raw.strip()
     if not raw:
@@ -358,7 +383,7 @@ def resolve_ocr_name(raw: str, corrections: dict[str, str]) -> str:
     if direct != raw:
         return direct
 
-    stripped = re.sub(r"^[^a-zA-Z0-9]+", "", raw)
+    stripped = _strip_edge_ocr_junk(raw)
     if stripped and stripped != raw:
         resolved = resolve_ocr_name(stripped, corrections)
         if resolved != stripped:

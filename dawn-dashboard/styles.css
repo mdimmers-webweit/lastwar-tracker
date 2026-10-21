@@ -451,6 +451,36 @@ table.t thead th {
   white-space: nowrap;
 }
 
+table.t thead th.sortable {
+  cursor: pointer;
+  user-select: none;
+  padding-right: 18px;
+}
+
+table.t thead th.sortable:hover {
+  color: var(--ink);
+  background: rgba(232, 120, 60, 0.12);
+}
+
+table.t thead th.sortable .sort-ind::after {
+  content: "↕";
+  margin-left: 4px;
+  opacity: 0.35;
+  font-size: 0.75em;
+}
+
+table.t thead th.sortable.sorted-asc .sort-ind::after {
+  content: "↑";
+  opacity: 1;
+  color: var(--ember);
+}
+
+table.t thead th.sortable.sorted-desc .sort-ind::after {
+  content: "↓";
+  opacity: 1;
+  color: var(--ember);
+}
+
 table.t tbody td {
   padding: 8px 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
@@ -659,6 +689,23 @@ table.t.compact {
   height: 1rem;
 }
 
+.filter-reset {
+  margin-left: auto;
+  align-self: center;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--metal);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.filter-reset:hover {
+  color: var(--ink);
+  border-color: var(--ember);
+}
+
 .filter-count {
   margin-left: auto;
   font-size: 0.82rem;
@@ -674,6 +721,14 @@ table.t.compact {
   justify-content: space-between;
   gap: 12px 20px;
   margin-bottom: 16px;
+}
+
+.ops-stand {
+  margin: 0 0 14px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ember);
+  font-variant-numeric: tabular-nums;
 }
 
 .hero-stand {
@@ -747,15 +802,61 @@ table.t.compact {
 }
 
 .widget.span-4 { grid-column: span 4; }
+.widget.span-6 { grid-column: span 6; }
 .widget.span-8 { grid-column: span 8; }
 .widget.span-12 { grid-column: span 12; }
 
 @media (max-width: 900px) {
   .widget,
   .widget.span-4,
+  .widget.span-6,
   .widget.span-8 {
     grid-column: span 12;
   }
+}
+
+.widget-toggle {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.widget-toggle-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.widget-toggle .sub {
+  margin: 4px 0 0;
+}
+
+.widget-chevron {
+  flex: 0 0 auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 2px;
+  opacity: 0.55;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform 0.15s ease;
+}
+
+.widget-toggle[aria-expanded="false"] .widget-chevron {
+  transform: rotate(-90deg);
+}
+
+.widget-body {
+  margin-top: 12px;
 }
 
 .widget h3 {
@@ -765,6 +866,13 @@ table.t.compact {
   letter-spacing: 0.04em;
   color: var(--ink);
 }
+
+.widget-toggle h3 {
+  margin: 0;
+}
+
+.vs-compare-table tr.win td { color: var(--ok); }
+.vs-compare-table tr.loss td { color: var(--bad); }
 
 .widget .sub {
   margin: -4px 0 10px;
@@ -808,10 +916,94 @@ table.t.compact {
   white-space: nowrap;
 }
 
+/* One Champion card: two related blocks, not two competing widgets. */
+.champ-widget .champ-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.champ-widget .champ-block {
+  padding: 0.75rem 0.9rem 0.85rem;
+}
+
+.champ-widget .champ-block + .champ-block {
+  border-top: 1px solid var(--line);
+}
+
+.champ-widget .champ-section-label {
+  margin: 0 0 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: none;
+  color: var(--ink);
+}
+
+/* Champion lists: never truncate names — show every exact hit / tie. */
+.rank-list.champ-list .who,
+.rank-list.champ-days .who {
+  overflow: visible;
+  text-overflow: unset;
+  white-space: normal;
+}
+
+.rank-list.champ-list .rank,
+.rank-list.champ-days .rank {
+  min-width: 4.5rem;
+  width: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-list.champ-list .val {
+  white-space: nowrap;
+}
+
 .rank-list .val {
   font-variant-numeric: tabular-nums;
   color: var(--brand-ink);
   font-weight: 600;
+}
+
+/* Watchlist: dichter, zwei Spalten — Unter-Quote hat Vorrang, weniger Höhe. */
+.watch-widget .widget-body {
+  margin-top: 8px;
+}
+
+.rank-list.watch-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 14px;
+  row-gap: 0;
+}
+
+.rank-list.watch-list li {
+  gap: 6px;
+  padding: 3px 0;
+  font-size: 0.8rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.035);
+}
+
+.rank-list.watch-list .who {
+  font-weight: 600;
+}
+
+.rank-list.watch-list .val {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .rank-list.watch-list {
+    grid-template-columns: 1fr;
+  }
 }
 
 .gap-title {
@@ -847,7 +1039,7 @@ table.t.compact {
 .vs-day-chip.win { border-color: rgba(69, 196, 138, 0.35); }
 .vs-day-chip.loss { border-color: rgba(232, 90, 90, 0.35); }
 
-/* VS day cards + burn-up (VS tab + Overview) */
+/* VS day cards (VS tab + Overview); burn-up only on Overview */
 .vs-compare-block {
   margin: 0 0 18px;
   min-width: 0;
@@ -998,7 +1190,8 @@ table.t.compact {
 .vs-chart-legend .lg.dawn { color: var(--brand-ink); }
 .vs-chart-legend .lg.opp { color: var(--ember); }
 
-.vs-burnup {
+.vs-burnup,
+.activity-trend {
   display: block;
   width: 100%;
   height: auto;
@@ -1144,6 +1337,58 @@ table.t.compact {
   margin: 0.35rem 0 0.75rem;
   font-size: 0.92rem;
   color: var(--muted, #9aa3b2);
+}
+
+.cfg-champ-fieldset {
+  margin: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  display: grid;
+  gap: 12px;
+}
+
+.cfg-champ-fieldset legend {
+  padding: 0 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--metal);
+}
+
+.cfg-day-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.cfg-day-check {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  margin: 0 !important;
+  font-size: 0.88rem !important;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  color: var(--ink) !important;
+  font-weight: 500 !important;
+  cursor: pointer;
+}
+
+.cfg-day-check input {
+  width: auto;
+  margin: 0;
+}
+
+.champ-freitext {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.champ-note {
+  font-style: italic;
 }
 
 .config-week-label {

@@ -2,7 +2,13 @@
  * POST /api/config
  * Body:
  *   { kind?: 'link', name, desc?, url }  — append a link (default)
- *   { kind: 'vs-week', year, week, mode, max }
+ *   { kind: 'vs-week', year, week, mode, max?, champion? }
+ *     champion: Punkte-Regeln oder manuell (z.B. Bestes Outfit)
+ *       { type: 'max_score' }
+ *       { type: 'day_min', day_min }
+ *       { type: 'save_exact_and_closest', day_target, week_days, week_agg }
+ *       { type: 'manual', title, winners: string[], note? }
+ *     Mode-only updates preserve an existing champion when body omits it.
  *   { kind: 'vs-week-delete', year, week }
  */
 const REPO = 'mdimmers-webweit/lastwar-dawn-important-links';
@@ -139,16 +145,22 @@ function applyVsWeek(config, body) {
   } catch (err) {
     return { error: String(err.message || err), status: 400 };
   }
-  const entry = { year, week, mode };
-  // JSON key ``max``: push = optional elevated daily min; save = Mon–Thu outlier cap.
-  if (mode === 'push') {
-    if (maxPoints != null && maxPoints > 7_200_000) entry.max = maxPoints;
-  } else {
-    entry.max = maxPoints != null ? maxPoints : 12_000_000;
-  }
   const idx = config.vsWeeks.findIndex(
     (item) => Number(item.year) === year && Number(item.week) === week
   );
+  const prev = idx >= 0 ? config.vsWeeks[idx] : null;
+  const entry = { year, week, mode };
+  // JSON key ``max``: push = optional elevated daily min. Save ignores max
+  // (weekday mins: Mo–Do 7.2M / Fr–Sa open — no outlier cap).
+  if (mode === 'push' && maxPoints != null && maxPoints > 7_200_000) {
+    entry.max = maxPoints;
+  }
+  // Champion rule is config-driven; preserve on mode-only updates.
+  if (body.champion && typeof body.champion === 'object') {
+    entry.champion = body.champion;
+  } else if (prev && prev.champion && typeof prev.champion === 'object') {
+    entry.champion = prev.champion;
+  }
   if (idx >= 0) config.vsWeeks[idx] = entry;
   else config.vsWeeks.push(entry);
   config.vsWeeks.sort((a, b) => b.year - a.year || b.week - a.week);
@@ -161,7 +173,7 @@ function parseMaxPoints(raw, mode) {
     .toLowerCase()
     .replace(/\s/g, '')
     .replace(/,/g, '');
-  if (!s) return mode === 'push' ? null : 12000000;
+  if (!s) return null;
   if (s.endsWith('m')) {
     const n = parseFloat(s.slice(0, -1));
     if (!Number.isFinite(n) || n <= 0) throw new Error('Invalid max');

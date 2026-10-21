@@ -36,10 +36,11 @@ KPI_WEIGHT_SEASON = 0.35
 KPI_WEIGHT_VS = 0.30
 
 VS_DAILY_MIN = 7_200_000
-# Save-Wochen: dieselbe Tagesquote wie Push — fest 7.2M, kein 3.6M.
+# Save/Economy: Mo–Do-Tagesminimum (kein Outlier-/Over-Cap).
 VS_SAVE_MIN = 7_200_000
-# Legacy: früher Save-„Outlier“-Cap (12M). Nicht mehr genutzt / nicht anzeigen.
-VS_OUTLIER_MAX = 12_000_000
+# Fr–Sa in Save/Economy: offen (kein under / kein over) — siehe _vs_min_for_day.
+# Legacy push JSON ``max`` value that must never become an elevated push min.
+_LEGACY_SAVE_12M = 12_000_000
 VS_WEEK_CONFIG_URL = "https://lastwar-dawn-important-links.pages.dev/config.json"
 VS_WEEKS_LOCAL = (
     Path(__file__).resolve().parents[2] / "dawn-dashboard" / "data" / "vs_weeks.json"
@@ -53,7 +54,7 @@ LEGEND_ITEMS = [
     ("KPI Season", "weight_season", KPI_WEIGHT_SEASON, "percent"),
     ("KPI VS", "weight_vs", KPI_WEIGHT_VS, "percent"),
     ("VS min (Fri–Sat / Push)", "vs_min_daily", VS_DAILY_MIN, "points"),
-    ("VS min (Save Mon–Thu)", "vs_min_save", VS_SAVE_MIN, "points"),
+    ("VS min (Save Mo–Do)", "vs_min_save", VS_SAVE_MIN, "points"),
     ("Season Mutual Assistance", "season_support", 0.20, "percent"),
     ("Season Clean Up", "season_cleanup", 0.20, "percent"),
     ("Season Conquest", "season_conquest", 0.30, "percent"),
@@ -63,6 +64,7 @@ LEGEND_ITEMS = [
 LEGEND_LABEL_ALIASES = {
     "vsdailytarget": "vs_min_daily",
     "vstaglichinklfrsa": "vs_min_daily",
+    "vsminsavemonthu": "vs_min_save",
     "kpispende": "weight_donations",
     "kpisaison": "weight_season",
     "saisonunterstutzung": "season_support",
@@ -157,10 +159,12 @@ def _config_has_legend_rows(values: list[list[str]]) -> bool:
 def _legend_rows_from_mapped(mapped: dict[str, str]) -> list[list]:
     rows_out = [["Legend", "Value"]]
     for label, key, default, kind in LEGEND_ITEMS:
-        # VS-Tagesquote ist fest 7.2M (Push-Basis und Save) — Sheet darf nicht
-        # alte 3.6M / 12M-Werte wiederbeleben.
-        if key in ("vs_min_daily", "vs_min_save"):
+        # VS-Tagesquoten fest — Sheet darf nicht alte Blankett-Caps wiederbeleben.
+        if key == "vs_min_daily":
             rows_out.append([label, int(VS_DAILY_MIN)])
+            continue
+        if key == "vs_min_save":
+            rows_out.append([label, int(VS_SAVE_MIN)])
             continue
         existing = mapped.get(key, "")
         if kind == "percent":
@@ -250,8 +254,11 @@ def _read_legend_config(config_rows: list[list[str]] | None = None) -> dict:
         "season_defeat": 0.30,
     }
     for label, key, default, kind in LEGEND_ITEMS:
-        if key in ("vs_min_daily", "vs_min_save"):
+        if key == "vs_min_daily":
             config[key] = int(VS_DAILY_MIN)
+            continue
+        if key == "vs_min_save":
+            config[key] = int(VS_SAVE_MIN)
             continue
         raw = mapped.get(key, "")
         parsed = _parse_percent(raw) if kind == "percent" else _parse_points(raw)
@@ -299,8 +306,12 @@ def vs_helper_rows(vs_week: dict) -> list[list]:
         ["VSWeekday", '=IF($Q$2="";"";WEEKDAY($Q$2;2))'],
         ["VSWeekMode", mode],
         ["VSMinToday", (
+            # Q3=WEEKDAY(,2): 1=Mo … 5=Fr 6=Sa 7=So.
+            # Save: Mo–Do=O7 (7.2M), Fr–Sa offen; Push: O6.
             '=IF(OR($Q$3="";$Q$3=7);0;'
-            'IF(OR($Q$3>=5;LOWER($Q$4)="push");$O$6;$O$7))'
+            'IF(LOWER($Q$4)="save";'
+            'IF($Q$3>=5;0;$O$7);'
+            '$O$6))'
         )],
     ]
     if mode == "push":
@@ -354,7 +365,10 @@ def compute_vs_flags() -> dict[str, str]:
     except Exception:
         weeks = {}
 
-    legend = {"vs_min_daily": VS_DAILY_MIN, "vs_min_save": VS_SAVE_MIN}
+    legend = {
+        "vs_min_daily": VS_DAILY_MIN,
+        "vs_min_save": VS_SAVE_MIN,
+    }
     day_thresholds: list[tuple[int, int]] = []
     for d in cur_week_dates:
         iso = d.isocalendar()
@@ -363,8 +377,8 @@ def compute_vs_flags() -> dict[str, str]:
         if d.weekday() == 6:
             day_thresholds.append((0, 0))
             continue
-        # Save und Push: nur Tagesminimum (Save fest 7.2M). Kein 12M-Outlier mehr.
         min_req = _vs_min_for_day(d, week_mode, legend, week_entry)
+        # Save/Economy: kein Over-Cap (nur under unter Tagesmin); Fr–Sa offen.
         day_thresholds.append((min_req, 0))
 
     flags: dict[str, str] = {}
@@ -596,6 +610,11 @@ def _load_named_latest(tab: str, value_col: int) -> dict[str, int]:
 
 
 def _load_kills_weekly_gain() -> dict[str, int]:
+    """Positive week-over-week kill gain (Event-Teilnahme: Kämpfe/Verteidigung).
+
+    Needs ≥2 KW columns on the Kills sheet. A single post-Fresh-Start column
+    means no measurable growth yet → empty dict (kills weight = 0 until Δ exists).
+    """
     ws = get_or_create_worksheet("Kills")
     values = ws.get_all_values()
     if len(values) < 2 or len(values[0]) < 3:
@@ -651,14 +670,14 @@ def fetch_dawn_daily_config() -> dict:
 def _push_elevated_min(raw_max) -> int | None:
     """Optional push minimum above vs_min_daily (JSON key ``max``, legacy name).
 
-    Ignore empty values and the old Save-outlier default 12M (never a push min).
+    Ignore empty values and legacy 12M (old Save outlier floor — never a push min).
     """
     if raw_max is None or raw_max == "":
         return None
     parsed = _parse_points(raw_max)
     if parsed is None or parsed <= VS_DAILY_MIN:
         return None
-    if parsed == VS_OUTLIER_MAX:
+    if parsed == _LEGACY_SAVE_12M:
         return None
     return parsed
 
@@ -677,7 +696,7 @@ def vs_weeks_index(cfg: dict) -> dict[tuple[int, int], dict]:
         entry: dict = {"year": year, "week": week, "mode": mode}
         if mode == "push":
             entry["elevated_min"] = _push_elevated_min(item.get("max"))
-        # Save: Quote immer VS_SAVE_MIN (7.2M) — kein max/outlier.
+        # Save/Economy: weekday mins in code; ignore legacy ``max`` outlier caps.
         out[(year, week)] = entry
     return out
 
@@ -707,7 +726,10 @@ def load_vs_week(for_date: date | None = None) -> dict:
         eff = found.get("elevated_min") or VS_DAILY_MIN
         log(f"VS week {iso.year}-W{iso.week:02d}: push min={eff}")
     else:
-        log(f"VS week {iso.year}-W{iso.week:02d}: save min={VS_SAVE_MIN}")
+        log(
+            f"VS week {iso.year}-W{iso.week:02d}: "
+            f"save/economy Mo–Do={VS_SAVE_MIN} Fr–Sa=open"
+        )
     return found
 
 
@@ -717,16 +739,18 @@ def _vs_min_for_day(
     config: dict,
     week_entry: dict | None = None,
 ) -> int:
+    """Per-day VS minimum. Save Fr–Sa return 0 (open: no under / no over)."""
     if day.weekday() == 6:
         return 0
     daily_min = int(config["vs_min_daily"])
-    if day.weekday() >= 4 or week_mode == "push":
-        if week_mode == "push":
-            elevated = (week_entry or {}).get("elevated_min")
-            if elevated and int(elevated) > daily_min:
-                return int(elevated)
-        return daily_min
-    return int(config["vs_min_save"])
+    if week_mode == "save":
+        if day.weekday() >= 4:
+            return 0
+        return int(config.get("vs_min_save") or VS_SAVE_MIN)
+    elevated = (week_entry or {}).get("elevated_min")
+    if elevated and int(elevated) > daily_min:
+        return int(elevated)
+    return daily_min
 
 
 def _load_vs_week_scores(config: dict, weeks: dict[tuple[int, int], dict]) -> dict[str, float]:

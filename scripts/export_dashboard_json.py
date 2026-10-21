@@ -43,13 +43,135 @@ def _format_de_points(value: int) -> str:
     return f"{value:,}".replace(",", ".")
 
 
+def _normalize_champion(raw) -> dict | None:
+    """Pass through known champion rule objects; drop junk.
+
+    Champion types (vs_weeks[].champion.type) — Punkte-Regeln oder manuell
+    (z.B. Bestes Outfit):
+    - max_score — highest VS points (classic Push)
+    - day_min — day hits where score >= day_min
+    - save_exact_and_closest — exact day_target per day + closest sum over week_days
+    - manual — free-text title + winners[] (not from VS points)
+    """
+    if not isinstance(raw, dict):
+        return None
+    ctype = str(raw.get("type") or "").strip().lower()
+    if ctype not in ("max_score", "day_min", "save_exact_and_closest", "manual"):
+        return None
+    out: dict = {"type": ctype}
+    if ctype == "save_exact_and_closest":
+        try:
+            target = int(raw.get("day_target"))
+        except (TypeError, ValueError):
+            target = VS_SAVE_MIN
+        if target <= 0:
+            target = VS_SAVE_MIN
+        days = raw.get("week_days")
+        if not isinstance(days, list) or not days:
+            days = ["mon", "tue", "wed", "thu"]
+        days = [str(d).strip().lower() for d in days if str(d).strip()]
+        out["day_target"] = target
+        out["week_days"] = days
+        out["week_agg"] = str(raw.get("week_agg") or "closest_sum").strip().lower()
+    elif ctype == "day_min":
+        try:
+            day_min = int(raw.get("day_min"))
+        except (TypeError, ValueError):
+            return None
+        if day_min <= 0:
+            return None
+        out["day_min"] = day_min
+    elif ctype == "manual":
+        title = str(raw.get("title") or "").strip() or "Champion"
+        winners_raw = raw.get("winners")
+        winners: list[str] = []
+        if isinstance(winners_raw, list):
+            winners = [str(n).strip() for n in winners_raw if str(n).strip()]
+        note = str(raw.get("note") or "").strip()
+        out["title"] = title
+        out["winners"] = winners
+        if note:
+            out["note"] = note
+    return out
+
+
+def _normalize_vs_weeks(weeks: list) -> list[dict]:
+    """Drop legacy Save outlier ``max``; keep push elevated mins + champion rules."""
+    out: list[dict] = []
+    for item in weeks:
+        try:
+            year, week = int(item.get("year")), int(item.get("week"))
+        except (TypeError, ValueError, AttributeError):
+            continue
+        mode = str(item.get("mode") or "push").strip().lower()
+        if mode not in ("save", "push"):
+            mode = "push"
+        entry: dict = {"year": year, "week": week, "mode": mode}
+        if mode == "push":
+            elevated = _push_elevated_min(item.get("max"))
+            if elevated:
+                entry["max"] = elevated
+        champ = _normalize_champion(item.get("champion"))
+        if champ:
+            entry["champion"] = champ
+        out.append(entry)
+    return out
+
+
+def _week_key(item: dict) -> tuple[int, int] | None:
+    try:
+        return int(item["year"]), int(item["week"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _merge_vs_weeks(remote: list, local: list) -> list[dict]:
+    """Prefer remote mode/max; keep local champion when remote omits it."""
+    local_by = {}
+    for item in _normalize_vs_weeks(local):
+        key = _week_key(item)
+        if key:
+            local_by[key] = item
+    merged: list[dict] = []
+    seen: set[tuple[int, int]] = set()
+    for item in _normalize_vs_weeks(remote):
+        key = _week_key(item)
+        if not key:
+            continue
+        seen.add(key)
+        loc = local_by.get(key)
+        if loc and "champion" in loc and "champion" not in item:
+            item = dict(item)
+            item["champion"] = loc["champion"]
+        merged.append(item)
+    for key, item in local_by.items():
+        if key not in seen:
+            merged.append(item)
+    merged.sort(key=lambda x: (int(x["year"]), int(x["week"])), reverse=True)
+    return merged
+
+
 def sync_vs_weeks_from_important_links() -> None:
     """Mirror remote vsWeeks into local file (Pi Analyze prefers local copy)."""
     import urllib.error
     import urllib.request
 
+    local_weeks: list = []
+    if VS_WEEKS_JSON.is_file():
+        try:
+            local_cfg = json.loads(VS_WEEKS_JSON.read_text(encoding="utf-8"))
+            raw = local_cfg.get("vsWeeks")
+            if isinstance(raw, list):
+                local_weeks = raw
+        except (OSError, json.JSONDecodeError):
+            local_weeks = []
+
     try:
-        with urllib.request.urlopen(IMPORTANT_LINKS_CONFIG_URL, timeout=20) as resp:
+        request = urllib.request.Request(
+            IMPORTANT_LINKS_CONFIG_URL,
+            headers={"User-Agent": "lastwar-tracker"},
+        )
+        with urllib.request.urlopen(request, timeout=20) as resp:
             cfg = json.loads(resp.read().decode())
     except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
         print(f"vs_weeks remote sync skipped ({exc})", file=sys.stderr)
@@ -57,6 +179,7 @@ def sync_vs_weeks_from_important_links() -> None:
     weeks = cfg.get("vsWeeks")
     if not isinstance(weeks, list) or not weeks:
         return
+    weeks = _merge_vs_weeks(weeks, local_weeks)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     VS_WEEKS_JSON.write_text(
         json.dumps({"vsWeeks": weeks}, ensure_ascii=False, indent=2) + "\n",
@@ -105,7 +228,9 @@ def merge_vs_weeks_into_payload(payload: dict) -> None:
         effective = elevated or VS_DAILY_MIN
         meta["VSWeekMin"] = _format_de_points(effective)
     else:
-        meta["VSWeekMin"] = _format_de_points(VS_SAVE_MIN)
+        meta["VSWeekMin"] = (
+            f"MO–DO {_format_de_points(VS_SAVE_MIN)} · FR–SA OFFEN"
+        )
     payload["meta"] = meta
 
 def _name_key(label: str) -> str:
@@ -119,6 +244,7 @@ LEGEND_KEY_BY_LABEL = {
     _name_key("KPI VS"): "weight_vs",
     _name_key("VS min (Fri–Sat / Push)"): "vs_min_daily",
     _name_key("VS min (Save Mon–Thu)"): "vs_min_save",
+    _name_key("VS min (Save Tue–Thu)"): "vs_min_save",
     _name_key("Season Mutual Assistance"): "season_support",
     _name_key("Season Clean Up"): "season_cleanup",
     _name_key("Season Conquest"): "season_conquest",
@@ -275,6 +401,93 @@ def _build_payload(*, use_sheet: bool = True) -> tuple[dict, str]:
     return payload, "csv"
 
 
+def _parse_activity_cell(raw: str) -> float | None:
+    text = str(raw or "").strip().replace("%", "").replace(" ", "").replace(",", ".")
+    if not text:
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    if value > 1:
+        value /= 100.0
+    if value < 0:
+        return None
+    return min(value, 1.0)
+
+
+def _avg_activity_from_values_csv(path: Path) -> tuple[float | None, int]:
+    with path.open(newline="", encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))
+    if len(rows) < 2:
+        return None, 0
+    header = [c.strip() for c in rows[0]]
+    try:
+        act_i = header.index("Activity")
+    except ValueError:
+        return None, 0
+    active_i = header.index("Active") if "Active" in header else None
+    vals: list[float] = []
+    for row in rows[1:]:
+        if len(row) <= act_i:
+            continue
+        if active_i is not None:
+            flag = str(row[active_i]).strip().lower() if len(row) > active_i else ""
+            if flag not in ("1", "true", "yes", "ja"):
+                continue
+        parsed = _parse_activity_cell(row[act_i])
+        if parsed is not None:
+            vals.append(parsed)
+    if not vals:
+        return None, 0
+    return sum(vals) / len(vals), len(vals)
+
+
+def build_activity_trend(*, live_avg: float | None = None, live_n: int = 0) -> list[dict]:
+    """Ø Activity (Active) pro Archiv-Tag + optionaler Live-Punkt (lokal, kein Sheet)."""
+    by_date: dict[str, dict] = {}
+    for path in sorted(ARCHIVE_DIR.glob("dashboard_*_values.csv")):
+        m = re.match(r"dashboard_(\d{8})_", path.name)
+        if not m:
+            continue
+        stamp = m.group(1)
+        date = f"{stamp[0:4]}-{stamp[4:6]}-{stamp[6:8]}"
+        avg, n = _avg_activity_from_values_csv(path)
+        if avg is None:
+            continue
+        # Letzter Snapshot des Tages gewinnt (meist vollständiger).
+        by_date[date] = {
+            "date": date,
+            "avg": round(avg, 4),
+            "n": n,
+            "source": "archive",
+        }
+    today = _game_date_berlin().isoformat()
+    if live_avg is not None:
+        by_date[today] = {
+            "date": today,
+            "avg": round(float(live_avg), 4),
+            "n": int(live_n) if live_n else 0,
+            "source": "live",
+        }
+    points = [by_date[k] for k in sorted(by_date)]
+    return points[-45:]
+
+
+def attach_activity_trend(payload: dict) -> None:
+    members = payload.get("members") or []
+    active_vals = [
+        float(m["activity"])
+        for m in members
+        if m.get("active") and isinstance(m.get("activity"), (int, float))
+    ]
+    live_avg = sum(active_vals) / len(active_vals) if active_vals else None
+    payload["activity_trend"] = build_activity_trend(
+        live_avg=live_avg,
+        live_n=len(active_vals),
+    )
+
+
 def main() -> int:
     use_sheet = "--csv-only" not in sys.argv
     try:
@@ -285,6 +498,7 @@ def main() -> int:
 
     sync_vs_weeks_from_important_links()
     merge_vs_weeks_into_payload(payload)
+    attach_activity_trend(payload)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     DASHBOARD_JSON.write_text(

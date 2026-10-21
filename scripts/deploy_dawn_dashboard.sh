@@ -24,11 +24,29 @@ cp "$ROOT/dawn-dashboard/index.html" \
    "$ROOT/dawn-dashboard/app.js" \
    "$ROOT/dawn-dashboard/styles.css" \
    "$REPO_DIR/"
-mkdir -p "$REPO_DIR/data"
+mkdir -p "$REPO_DIR/data" "$REPO_DIR/functions/api"
 cp "$ROOT/dawn-dashboard/data/dashboard.json" \
    "$ROOT/dawn-dashboard/data/links.json" \
    "$ROOT/dawn-dashboard/data/vs_weeks.json" \
    "$REPO_DIR/data/"
+if [[ -f "$ROOT/dawn-important-links/functions/api/config.js" ]]; then
+  cp "$ROOT/dawn-important-links/functions/api/config.js" "$REPO_DIR/functions/api/config.js"
+fi
+# Keep root config.json vsWeeks in sync (champion rules + mode).
+python3 - "$ROOT" "$REPO_DIR" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+repo = Path(sys.argv[2])
+weeks = json.loads((root / "dawn-dashboard" / "data" / "vs_weeks.json").read_text(encoding="utf-8"))
+cfg_path = repo / "config.json"
+cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.is_file() else {}
+cfg["vsWeeks"] = weeks.get("vsWeeks") or []
+cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+print(f"deploy: synced {len(cfg['vsWeeks'])} vsWeeks into config.json")
+PY
 rm -rf "$REPO_DIR/dashboard"
 
 cd "$REPO_DIR"

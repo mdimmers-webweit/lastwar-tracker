@@ -86,8 +86,8 @@ VS_MIN_CENTROID_X     = 940
 VS_DEDUPE_RADIUS      = 90
 VS_MAX_CANDIDATES     = 6
 VS_HEADER_FRAC        = 0.24
-# Tue-Referenz + Ticker/aktiver Tag-Tab verschieben den Header-Hash (Wed/Thu ~36–38).
-VS_HEADER_MAX_DIST    = 22
+# Tue-Referenz + Ticker/aktiver Tag-Tab verschieben den Header-Hash (Di Scroll ~24–27, Wed/Thu ~36–38).
+VS_HEADER_MAX_DIST    = 30
 VS_HEADER_REJECT_DIST = 100  # darunter: OCR/Struktur; Chat/City liegen bei ~110+
 VS_ORANGE_DAILY_MIN   = 4000
 VS_DAYTAB_SEL_BRIGHT  = 3500
@@ -519,18 +519,20 @@ def is_vs_ranking_screen(image_path: str) -> bool:
             "WARZONEREWARDS", "REWARDS", "MATCHINFO", "GROUPING",
         )):
             return False
+        orange = _vs_orange_daily_count(img)
         # Reines RANKING (nicht STRENGTHRANKING) ist der VS-/Daily-Rank-Titel.
         if title == "RANKING" or (title.startswith("RANKING") and "STRENGTH" not in title):
             return True
-        # Deutsche UI: „Rang“ statt „Ranking“.
+        # Deutsche UI: „Rang“ — OCR liefert oft nur „R“/„RA“/„RAN“ bei Scroll/Ticker.
         if title == "RANG" or title.startswith("RANG"):
             return True
+        if title in ("R", "RA", "RAN") and orange >= VS_ORANGE_DAILY_MIN:
+            return True
 
-        orange = _vs_orange_daily_count(img)
         day_sel = _vs_selected_day_tab_count(img)
-        # Struktur ohne OCR: orange Daily Rank + genau ein Wochentag-Tab.
-        # Spende hat mehrere helle Tabs; Chat/City haben kein Orange bzw. ≠1 Slot.
-        if orange >= VS_ORANGE_DAILY_MIN and day_sel == 1:
+        # Struktur: orange Daily Rank + 1–2 helle Tag-Tabs (Di+Nachbar kann mitzählen).
+        # Spende hat mehrere helle Tabs; Chat/City haben kein Orange bzw. 0 Slots.
+        if orange >= VS_ORANGE_DAILY_MIN and 1 <= day_sel <= 2:
             return True
 
         # Letzter Fallback: Orange + Alliance-Filter-Footer

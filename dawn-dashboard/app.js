@@ -3,13 +3,27 @@
 let DATA = null;
 
 const ROLE_OPTIONS = ["R5", "R4", "R3", "R2", "R1"];
-const CACHE_BUST = "20261019-anno1";
-const FILTER_STORAGE_KEY = "dawn-dashboard-filters";
+const CACHE_BUST = "20261020-watch-compact";
+
+/** Save-Woche: eigenes Widget — Tages-VS über dieser Schwelle (Tracking). */
+const WATCH_SAVE_DAY_OVER = 15_000_000;
+
+/** Season contribution columns — mirrors Sheet tabs / SEASON_CATEGORIES. */
+const SEASON_CATS = [
+  { key: "support", label: "Assistance", legend: "Season Mutual Assistance" },
+  { key: "cleanup", label: "Clean Up", legend: "Season Clean Up" },
+  { key: "conquest", label: "Conquest", legend: "Season Conquest" },
+  { key: "defeat", label: "Defeat", legend: "Season Defeat" },
+];
+
+/** Overview „Wenig aktiv“ — niedrigste Activity-% (5–10, Default 8). Config später. */
+const WENIG_AKTIV_COUNT = 8;
+/** v3: per-view filter fields (Kills tendenz/anstieg, VS flag only on VS/Overview). */
+const FILTER_STORAGE_KEY = "dawn-dashboard-filters-v3";
 const PERIOD_STORAGE_KEY = "dawn-dashboard-period";
 
-/** Member-Filter nur auf Tabs mit Mitgliederdaten — nicht Links/Config. */
+/** Mitglieder-Filter: Overview/Gegner/Links/Config ohne Filterleiste. */
 const FILTERABLE_VIEWS = new Set([
-  "overview",
   "kills",
   "donations",
   "vs",
@@ -18,11 +32,32 @@ const FILTERABLE_VIEWS = new Set([
   "activity",
 ]);
 
-/** @type {{ roles: string[], activeOnly: boolean, vsFlag: string, search: string }} */
-let filters = { roles: [], activeOnly: true, vsFlag: "all", search: "" };
+const COLLAPSE_STORAGE_KEY = "dawn-dashboard-collapse-v1";
+/** @type {Record<string, boolean>|null} */
+let collapseState = null;
 
-/** @type {"tag"|"woche"|"gesamt"} */
-let periodMode = "tag";
+/**
+ * @typedef {{
+ *   roles: string[],
+ *   activeOnly: boolean,
+ *   vsFlag: string,
+ *   search: string,
+ *   killsTrend: string,
+ *   killsSteep: string,
+ * }} DashboardFilters
+ */
+/** @type {DashboardFilters} */
+let filters = {
+  roles: [],
+  activeOnly: false,
+  vsFlag: "all",
+  search: "",
+  killsTrend: "all",
+  killsSteep: "all",
+};
+
+/** @type {"woche"|"gesamt"} */
+let periodMode = "woche";
 
 let filterBarInitialized = false;
 
@@ -30,10 +65,29 @@ const IMPORTANT_LINKS_ORIGIN = "https://lastwar-dawn-important-links.pages.dev";
 const IMPORTANT_LINKS_CONFIG_URL = IMPORTANT_LINKS_ORIGIN + "/config.json";
 const IMPORTANT_LINKS_API_URL = IMPORTANT_LINKS_ORIGIN + "/api/config";
 const VS_DAILY_MIN = 7200000;
-/** Save = dieselbe Quote wie Push-Basis; fest 7.2M. */
+/** Save/Economy Mo–Do-Tagesminimum. Fr–Sa offen (kein under/over). */
 const VS_SAVE_MIN = 7200000;
-/** Legacy 12M — nur um alte Config-Werte als Push-Elevated zu ignorieren. */
-const VS_OUTLIER_MAX = 12000000;
+/** Legacy JSON max that must never become a push elevated min. */
+const LEGACY_SAVE_12M = 12_000_000;
+
+/**
+ * Per-week champion rules live on vs_weeks[].champion (see vs_weeks.json).
+ * Punkte-Regeln oder manuell (z.B. Bestes Outfit):
+ * - max_score — highest VS points in the active period (classic Push)
+ * - day_min — list members with day score >= day_min
+ * - save_exact_and_closest — exact day_target per day + week_agg over week_days
+ *   (week_agg: closest_sum → Mo–Do sum closest to day_target)
+ * - manual — free-text title + winners[] (not computed from VS points)
+ */
+const CHAMPION_DAY_INDEX = { mon: 0, tue: 1, wed: 2, thu: 3, fri: 4, sat: 5 };
+const CHAMPION_DAY_LABEL_DE = {
+  mon: "Mo",
+  tue: "Di",
+  wed: "Mi",
+  thu: "Do",
+  fri: "Fr",
+  sat: "Sa",
+};
 
 function parsePointsInput(raw) {
   const s = String(raw ?? "")
@@ -58,7 +112,8 @@ function pushElevatedMinFromEntry(entry) {
   if (!entry || String(entry.mode || "push").toLowerCase() !== "push") return null;
   const n = Number(entry.max);
   if (!Number.isFinite(n) || n <= VS_DAILY_MIN) return null;
-  if (n === VS_OUTLIER_MAX) return null;
+  // Legacy 12M (old Save outlier floor) is never a push elevated min.
+  if (n === LEGACY_SAVE_12M) return null;
   return n;
 }
 
@@ -160,12 +215,12 @@ function formatStandBerlin() {
   });
 }
 
+/** Exact integer points with German grouping (e.g. 7.200.002) — never abbreviate to M. */
 function fmtPts(n) {
   if (n == null || n === "") return "—";
   const v = Number(n);
   if (Number.isNaN(v)) return esc(String(n));
-  if (v >= 1_000_000) return (v / 1_000_000).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + "M";
-  return v.toLocaleString("de-DE");
+  return Math.round(v).toLocaleString("de-DE");
 }
 
 function fmtThp(m) {
@@ -180,6 +235,7 @@ function vsBadge(flag) {
   if (!f) return '<span class="badge off">—</span>';
   if (f === "OK") return '<span class="badge ok">OK</span>';
   if (/below/i.test(f)) return `<span class="badge warn">${esc(f)}</span>`;
+  if (/over/i.test(f)) return `<span class="badge bad" title="VS over">${esc(f)}</span>`;
   return `<span class="badge bad">${esc(f)}</span>`;
 }
 
@@ -212,12 +268,59 @@ function nameMatchesSearch(name, query) {
   return normalizeName(name).includes(q);
 }
 
-function filteredNameSet() {
-  return new Set(filteredMembers().map((m) => normalizeName(m.name)));
+function filteredNameSet(view) {
+  return new Set(filteredMembers(view).map((m) => normalizeName(m.name)));
+}
+
+/** True once a second KW/kill column exists and deltas are computed. */
+function killsCompareReady() {
+  return (DATA.members || []).some(
+    (m) =>
+      m.kills_delta != null ||
+      (m.kills_trend && m.kills_trend !== "unknown")
+  );
+}
+
+/** Latest date label present on a sheet block (YYYY-MM-DD → de). */
+function sheetLatestDateLabel(key) {
+  const cols = sheetColumnLabels(key);
+  const dates = cols.filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(String(c)));
+  if (!dates.length) return null;
+  dates.sort();
+  const iso = dates[dates.length - 1];
+  const d = parseIsoDate(iso);
+  if (!d) return iso;
+  return d.toLocaleDateString("de-DE", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** One-line data reality for the current export (no excuses in the UI). */
+function dataRealityLine() {
+  const vsD = sheetLatestDateLabel("vs");
+  const donD = sheetLatestDateLabel("donations");
+  const kills = killsCompareReady() ? "Kills mit KW-Vergleich" : "Kills Startstand";
+  const parts = [];
+  if (vsD) parts.push(`VS ${vsD}`);
+  else parts.push("VS —");
+  if (donD) parts.push(`Spende ${donD}`);
+  else parts.push("Spende —");
+  parts.push(kills);
+  return parts.join(" · ");
 }
 
 function defaultFilters() {
-  return { roles: [], activeOnly: true, vsFlag: "all", search: "" };
+  return {
+    roles: [],
+    activeOnly: false,
+    vsFlag: "all",
+    search: "",
+    killsTrend: "all",
+    killsSteep: "all",
+  };
 }
 
 function sanitizeFilters(raw) {
@@ -234,11 +337,17 @@ function sanitizeFilters(raw) {
   roles = roles.filter((r) => ROLE_OPTIONS.includes(r));
   let vsFlag = String(raw.vsFlag ?? "all").toLowerCase();
   if (vsFlag !== "ok" && vsFlag !== "below") vsFlag = "all";
+  let killsTrend = String(raw.killsTrend ?? "all").toLowerCase();
+  if (!["all", "up", "flat", "unknown"].includes(killsTrend)) killsTrend = "all";
+  let killsSteep = String(raw.killsSteep ?? "all").toLowerCase();
+  if (!["all", "steep", "mild", "flat"].includes(killsSteep)) killsSteep = "all";
   return {
     roles,
     activeOnly: Boolean(raw.activeOnly),
     vsFlag,
     search: typeof raw.search === "string" ? raw.search : "",
+    killsTrend,
+    killsSteep,
   };
 }
 
@@ -312,12 +421,16 @@ function loadFilterState() {
       .filter((r) => ROLE_OPTIONS.includes(r)),
     vsFlag: params.get("vs") || "all",
     search: params.get("q") || "",
+    killsTrend: params.get("ktrend") || "all",
+    killsSteep: params.get("ksteep") || "all",
   };
   if (
     fromUrl.roles.length ||
     params.has("active") ||
     (fromUrl.vsFlag && fromUrl.vsFlag !== "all") ||
-    fromUrl.search
+    fromUrl.search ||
+    (fromUrl.killsTrend && fromUrl.killsTrend !== "all") ||
+    (fromUrl.killsSteep && fromUrl.killsSteep !== "all")
   ) {
     filters = sanitizeFilters({
       ...defaultFilters(),
@@ -325,6 +438,8 @@ function loadFilterState() {
       activeOnly: params.has("active") ? params.get("active") === "1" : defaultFilters().activeOnly,
       vsFlag: fromUrl.vsFlag,
       search: fromUrl.search,
+      killsTrend: fromUrl.killsTrend,
+      killsSteep: fromUrl.killsSteep,
     });
     return;
   }
@@ -340,13 +455,19 @@ function loadFilterState() {
 function loadPeriodState() {
   const params = new URLSearchParams(location.search);
   const p = params.get("period");
-  if (p === "tag" || p === "woche" || p === "gesamt") {
+  // Tag removed (data always a day late); map legacy "tag" → Woche.
+  if (p === "woche" || p === "gesamt") {
     periodMode = p;
+    return;
+  }
+  if (p === "tag") {
+    periodMode = "woche";
     return;
   }
   try {
     const stored = sessionStorage.getItem(PERIOD_STORAGE_KEY);
-    if (stored === "tag" || stored === "woche" || stored === "gesamt") periodMode = stored;
+    if (stored === "woche" || stored === "gesamt") periodMode = stored;
+    else if (stored === "tag") periodMode = "woche";
   } catch (e) {
     /* ignore */
   }
@@ -368,6 +489,10 @@ function persistFilterState() {
   else params.delete("vs");
   if (filters.search.trim()) params.set("q", filters.search.trim());
   else params.delete("q");
+  if (filters.killsTrend && filters.killsTrend !== "all") params.set("ktrend", filters.killsTrend);
+  else params.delete("ktrend");
+  if (filters.killsSteep && filters.killsSteep !== "all") params.set("ksteep", filters.killsSteep);
+  else params.delete("ksteep");
   if (periodMode !== "woche") params.set("period", periodMode);
   else params.delete("period");
   const qs = params.toString();
@@ -385,21 +510,36 @@ function avgActFiltered(members) {
   return members.reduce((s, m) => s + (m.activity ?? 0), 0) / members.length;
 }
 
-function memberMatchesFilters(m) {
+function memberMatchesFilters(m, view) {
+  const v = view || currentDashboardView();
   if (filters.activeOnly && !m.active) return false;
   if (filters.roles.length && !filters.roles.includes(m.role)) return false;
-  if (filters.vsFlag === "ok" && m.vs_flag !== "OK") return false;
-  if (filters.vsFlag === "below" && !/below/i.test(String(m.vs_flag || ""))) return false;
   if (filters.search.trim() && !nameMatchesSearch(m.name, filters.search)) return false;
+  // VS Flag nur auf Overview / VS
+  if (v === "overview" || v === "vs") {
+    if (filters.vsFlag === "ok" && m.vs_flag !== "OK") return false;
+    if (filters.vsFlag === "below" && !/below/i.test(String(m.vs_flag || ""))) return false;
+  }
+  // Kill-Tendenz / Anstieg nur auf Kills
+  if (v === "kills") {
+    if (filters.killsTrend !== "all") {
+      const t = String(m.kills_trend || "unknown");
+      if (t !== filters.killsTrend) return false;
+    }
+    if (filters.killsSteep !== "all") {
+      const s = String(m.kills_steep || "");
+      if (s !== filters.killsSteep) return false;
+    }
+  }
   return true;
 }
 
-function filteredMembers() {
-  return (DATA.members || []).filter(memberMatchesFilters);
+function filteredMembers(view) {
+  return (DATA.members || []).filter((m) => memberMatchesFilters(m, view));
 }
 
-function sortedMembers(cmp) {
-  return [...filteredMembers()].sort(cmp);
+function sortedMembers(cmp, view) {
+  return [...filteredMembers(view)].sort(cmp);
 }
 
 function vsSheetRow(name) {
@@ -477,6 +617,17 @@ function activeVsWeekKey() {
   return isoWeekKey(currentGameDate());
 }
 
+function activeVsWeekMode() {
+  const meta = (DATA && DATA.meta) || {};
+  const fromMeta = String(meta.VSWeekMode || "").toLowerCase();
+  if (fromMeta === "save" || fromMeta === "push") return fromMeta;
+  const wk = activeVsWeekKey();
+  const list = (DATA && DATA.vs_weeks) || [];
+  const hit = list.find((item) => Number(item.year) === wk.year && Number(item.week) === wk.week);
+  const mode = String((hit && hit.mode) || "push").toLowerCase();
+  return mode === "save" ? "save" : "push";
+}
+
 function vsWeeksEntryForDate(d) {
   const wk = isoWeekKey(d);
   const list = (DATA && DATA.vs_weeks) || [];
@@ -498,14 +649,13 @@ function vsMinForGameDate(d) {
   const entry = vsWeeksEntryForDate(d);
   const mode = String(entry.mode || "push").toLowerCase();
   const wd = pythonWeekday(d);
-  if (wd >= 4 || mode === "push") {
-    if (mode === "push") {
-      const elevated = pushElevatedMinFromEntry(entry);
-      if (elevated && elevated > dailyMin) return elevated;
-    }
-    return dailyMin;
+  if (mode === "save") {
+    if (wd >= 4) return 0; // Fr–Sa open
+    return saveMin; // Mo–Do
   }
-  return saveMin;
+  const elevated = pushElevatedMinFromEntry(entry);
+  if (elevated && elevated > dailyMin) return elevated;
+  return dailyMin;
 }
 
 function lastCapturedVsLabel() {
@@ -516,11 +666,23 @@ function lastCapturedVsLabel() {
 
 function vsPointsAtLabel(member, label) {
   const row = vsSheetRow(member.name);
-  if (!row || !row.values || !Object.prototype.hasOwnProperty.call(row.values, label)) return null;
-  const raw = row.values[label];
-  if (raw == null || raw === "") return null;
-  const v = Number(raw);
-  return Number.isNaN(v) ? null : v;
+  if (row && row.values && Object.prototype.hasOwnProperty.call(row.values, label)) {
+    const raw = row.values[label];
+    if (raw != null && raw !== "") {
+      const v = Number(raw);
+      if (!Number.isNaN(v)) return v;
+    }
+  }
+  // Fallback: member.vs_days from export
+  const days = member && member.vs_days;
+  if (days && Object.prototype.hasOwnProperty.call(days, label)) {
+    const raw = days[label];
+    if (raw != null && raw !== "") {
+      const v = Number(raw);
+      if (!Number.isNaN(v)) return v;
+    }
+  }
+  return null;
 }
 
 function memberBelowQuotaForPeriod(m) {
@@ -542,18 +704,31 @@ const WATCHLIST_DISPLAY_MAX = 15;
 function memberLowActivityForWatchlist(m) {
   if (!m.active) return false;
   if ((m.activity ?? 0) >= 0.4) return false;
-  return periodMode === "gesamt";
+  return true;
+}
+
+function memberSaveDayOverHits(m) {
+  if (activeVsWeekMode() !== "save") return [];
+  const labs = vsWeekDayLabels();
+  const hits = [];
+  for (const lab of labs) {
+    const pts = vsPointsAtLabel(m, lab);
+    if (pts == null) continue;
+    if (pts > WATCH_SAVE_DAY_OVER) {
+      hits.push({ label: lab, pts: Math.round(pts) });
+    }
+  }
+  return hits;
 }
 
 function buildWatchlistEntries(members, compare) {
   const watch = [];
   for (const m of members) {
-    if (memberBelowQuotaForPeriod(m)) {
-      const reason =
-        periodMode === "tag" ? "VS heute unter Quote" : "VS unter Quote";
-      watch.push({ m, reason, score: 3 });
+    // Gesamtverlauf: VS-Flag + Activity-KPI (nicht an Woche/Gesamt-Toggle gekoppelt)
+    if (/below/i.test(String(m.vs_flag || ""))) {
+      watch.push({ m, reason: "Unter Quote", score: 3 });
     } else if (memberLowActivityForWatchlist(m)) {
-      watch.push({ m, reason: "Niedrige Activity (Gesamt-KPI)", score: 2 });
+      watch.push({ m, reason: "Activity niedrig", score: 2 });
     }
   }
   const cmpPlayers = (compare && compare.players) || [];
@@ -563,7 +738,7 @@ function buildWatchlistEntries(members, compare) {
     if (!mem) continue;
     watch.push({
       m: mem,
-      reason: "Unnötige VS-Punkte",
+      reason: "Unnötige VS",
       score: 1 + (Number(p.unnecessary) || 0) / 1e8,
     });
   }
@@ -572,6 +747,29 @@ function buildWatchlistEntries(members, compare) {
       b.score - a.score || String(a.m.name).localeCompare(String(b.m.name), "de")
   );
   return watch;
+}
+
+/** Save-Woche: Mitglieder mit Tages-VS > 15M — eigenes Overview-Element. */
+function buildSavePushEntries(members) {
+  if (activeVsWeekMode() !== "save") return [];
+  const entries = [];
+  for (const m of members) {
+    for (const hit of memberSaveDayOverHits(m)) {
+      entries.push({
+        m,
+        label: hit.label,
+        pts: hit.pts,
+        dayShort: String(hit.label).slice(5),
+      });
+    }
+  }
+  entries.sort(
+    (a, b) =>
+      b.pts - a.pts ||
+      String(a.label).localeCompare(String(b.label)) ||
+      String(a.m.name).localeCompare(String(b.m.name), "de")
+  );
+  return entries;
 }
 
 function memberVsStatusOk(m) {
@@ -667,33 +865,96 @@ function donationMetric(member) {
   return sum;
 }
 
-function vsMetric(member) {
-  const row = vsSheetRow(member.name);
+function memberVsDayPoints(member, isoLabel) {
+  const days = member && member.vs_days;
+  if (days && days[isoLabel] != null) {
+    const v = Number(days[isoLabel]);
+    return Number.isNaN(v) ? null : v;
+  }
+  const row = vsSheetRow(member && member.name);
+  if (!row || !row.values || row.values[isoLabel] == null) return null;
+  const v = Number(row.values[isoLabel]);
+  return Number.isNaN(v) ? null : v;
+}
+
+function memberVsWeekSum(member, dayLabels) {
+  if (member && member.vs_week_sum != null) {
+    const v = Number(member.vs_week_sum);
+    if (!Number.isNaN(v) && v > 0) return v;
+  }
+  let sum = 0;
+  let any = false;
+  for (const lab of dayLabels || []) {
+    const v = memberVsDayPoints(member, lab);
+    if (v == null) continue;
+    sum += v;
+    any = true;
+  }
+  if (any) return sum;
+  if (member && member.vs_latest != null) {
+    const v = Number(member.vs_latest);
+    return Number.isNaN(v) ? null : v;
+  }
+  const row = vsSheetRow(member && member.name);
   if (!row) return null;
+  if (row.latest != null) return Number(row.latest) || 0;
+  return 0;
+}
+
+function vsWeekDayLabels() {
+  const block = sheetBlock("vs");
+  const cols = (block && block.columns) || [];
+  const refWeek = activeVsWeekKey();
+  const inWeek = cols.filter((lab) => {
+    const d = parseIsoDate(lab);
+    if (!d) return false;
+    const wk = isoWeekKey(d);
+    return wk.year === refWeek.year && wk.week === refWeek.week;
+  });
+  return inWeek.length ? inWeek : cols.filter((lab) => !!parseIsoDate(lab));
+}
+
+function vsDayHeaderLabel(iso) {
+  const d = parseIsoDate(iso);
+  if (!d) return String(iso || "");
+  const wd = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][d.getUTCDay()];
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+  return `${wd} ${dd}.${mm}`;
+}
+
+function vsTabLead() {
+  const meta = DATA.meta || {};
+  const mode = String(meta.VSWeekMode || "push").toLowerCase();
+  if (mode === "save") {
+    return (
+      `Save-Woche: Mo–Do Quote ${formatPointsDe(VS_SAVE_MIN)} · Fr–Sa offen. ` +
+      "Zahlen = exakte Tageswerte + Wochensumme."
+    );
+  }
+  const minLabel = meta.VSWeekMin || formatPointsDe(VS_DAILY_MIN);
+  return `Push-Woche: Quote ${minLabel}. Zahlen = exakte Tageswerte + Wochensumme.`;
+}
+
+function vsMetric(member) {
+  const dayLabs = vsWeekDayLabels();
 
   if (periodMode === "tag") {
     const today = currentGameDateLabel();
-    if (!hasSheetDateColumn("vs", today)) return null;
-    if (!row.values || row.values[today] == null) return null;
-    const v = Number(row.values[today]);
-    return Number.isNaN(v) ? null : v;
+    return memberVsDayPoints(member, today);
   }
 
   if (periodMode === "woche") {
-    const refWeek = activeVsWeekKey();
-    const weekSum = sumVsRowValues(row, (lab) => {
-      const d = parseIsoDate(lab);
-      if (!d) return false;
-      const wk = isoWeekKey(d);
-      return wk.year === refWeek.year && wk.week === refWeek.week;
-    });
-    if (weekSum > 0) return weekSum;
-    if (row.latest != null) return Number(row.latest) || 0;
-    if (row.weekly_avg != null) return Number(row.weekly_avg) || 0;
-    return 0;
+    return memberVsWeekSum(member, dayLabs);
   }
 
-  // Gesamt = Sheet-Stand (VS-Spalte „Latest“, nicht Summe aller Tage)
+  // Gesamt = Sheet-Stand (Latest), sonst Wochensumme / Tagessumme
+  if (member && member.vs_latest != null) {
+    const v = Number(member.vs_latest);
+    if (!Number.isNaN(v) && v > 0) return v;
+  }
+  const row = vsSheetRow(member && member.name);
+  if (!row) return memberVsWeekSum(member, dayLabs);
   if (row.latest != null) {
     const v = Number(row.latest);
     if (!Number.isNaN(v) && v > 0) return v;
@@ -701,11 +962,12 @@ function vsMetric(member) {
   const meta = DATA.meta || {};
   const refDate = parseMetaVsDate(meta.VSLastDate);
   const refLabel = refDate ? isoDateLabel(refDate) : String(meta.VSLastDate || "").trim();
-  if (refLabel && row.values && row.values[refLabel] != null) {
-    return Number(row.values[refLabel]) || 0;
+  if (refLabel) {
+    const dayPts = memberVsDayPoints(member, refLabel);
+    if (dayPts != null) return dayPts;
   }
   if (row.weekly_avg != null) return Number(row.weekly_avg) || 0;
-  return 0;
+  return memberVsWeekSum(member, dayLabs) || 0;
 }
 
 function vsMetricSort(member) {
@@ -735,7 +997,7 @@ function vsWeekModeLabel() {
     const minLabel = meta.VSWeekMin || formatPointsDe(VS_DAILY_MIN);
     return `PUSH · Min ${minLabel}`;
   }
-  return `SAVE · Min ${formatPointsDe(VS_SAVE_MIN)}`;
+  return `SAVE · MO–DO ${formatPointsDe(VS_SAVE_MIN)} · FR–SA OFFEN`;
 }
 
 function sheetBlock(key) {
@@ -763,7 +1025,6 @@ function renderMissingStrip() {
 
 function renderPeriodToggle() {
   const modes = [
-    ["tag", "Tag"],
     ["woche", "Woche"],
     ["gesamt", "Gesamt"],
   ];
@@ -774,6 +1035,376 @@ function renderPeriodToggle() {
     )
     .join("");
   return `<div class="period-toggle" role="group" aria-label="Zeitraum">${btns}</div>`;
+}
+
+function activeVsWeekEntry() {
+  const wk = activeVsWeekKey();
+  const list = (DATA && DATA.vs_weeks) || [];
+  const hit = list.find((item) => Number(item.year) === wk.year && Number(item.week) === wk.week);
+  if (hit) return hit;
+  return { year: wk.year, week: wk.week, mode: activeVsWeekMode() };
+}
+
+/** Resolve champion rule for the active VS week (config or mode default). */
+function activeChampionRule() {
+  const entry = activeVsWeekEntry();
+  const raw = entry && entry.champion;
+  if (raw && typeof raw === "object") {
+    const type = String(raw.type || "").toLowerCase();
+    if (type === "save_exact_and_closest") {
+      const dayTarget = Number(raw.day_target);
+      return {
+        type,
+        day_target: Number.isFinite(dayTarget) && dayTarget > 0 ? dayTarget : VS_SAVE_MIN,
+        week_days: Array.isArray(raw.week_days) && raw.week_days.length
+          ? raw.week_days.map((d) => String(d).toLowerCase())
+          : ["mon", "tue", "wed", "thu"],
+        week_agg: String(raw.week_agg || "closest_sum").toLowerCase(),
+      };
+    }
+    if (type === "day_min") {
+      const dayMin = Number(raw.day_min);
+      if (Number.isFinite(dayMin) && dayMin > 0) return { type, day_min: dayMin };
+    }
+    if (type === "manual") {
+      const title = String(raw.title || "").trim() || "Champion";
+      const winners = Array.isArray(raw.winners)
+        ? raw.winners.map((n) => String(n ?? "").trim()).filter(Boolean)
+        : [];
+      const note = String(raw.note || "").trim();
+      return { type: "manual", title, winners, note };
+    }
+    if (type === "max_score") return { type: "max_score" };
+  }
+  return { type: "max_score" };
+}
+
+/** Match a free-text winner name against the roster (exact NFC lowercase). */
+function findMemberByEnteredName(entered) {
+  const key = normalizeName(entered);
+  if (!key) return null;
+  return (DATA.members || []).find((m) => normalizeName(m.name) === key) || null;
+}
+
+function vsDaySlotsForWeek(dayKeys) {
+  const refWeek = activeVsWeekKey();
+  const allow =
+    dayKeys && dayKeys.length
+      ? new Set(
+          dayKeys
+            .map((k) => CHAMPION_DAY_INDEX[String(k).toLowerCase()])
+            .filter((n) => n != null)
+        )
+      : null;
+  const byWd = new Map();
+  for (const lab of sheetColumnLabels("vs")) {
+    const d = parseIsoDate(lab);
+    if (!d) continue;
+    const wk = isoWeekKey(d);
+    if (wk.year !== refWeek.year || wk.week !== refWeek.week) continue;
+    const wd = pythonWeekday(d);
+    if (allow && !allow.has(wd)) continue;
+    byWd.set(wd, { label: lab, date: d, weekday: wd });
+  }
+  const order = allow
+    ? [...allow].sort((a, b) => a - b)
+    : [0, 1, 2, 3, 4, 5].filter((wd) => byWd.has(wd));
+  return order.map((wd) => {
+    const hit = byWd.get(wd);
+    if (hit) return hit;
+    return { label: null, date: null, weekday: wd };
+  });
+}
+
+function weekdayKeyFromIndex(wd) {
+  for (const [key, idx] of Object.entries(CHAMPION_DAY_INDEX)) {
+    if (idx === wd) return key;
+  }
+  return "";
+}
+
+function formatChampDayLabel(slot) {
+  const key = weekdayKeyFromIndex(slot.weekday);
+  const short = CHAMPION_DAY_LABEL_DE[key] || "?";
+  if (!slot.date) return short;
+  const dd = String(slot.date.getUTCDate()).padStart(2, "0");
+  const mm = String(slot.date.getUTCMonth() + 1).padStart(2, "0");
+  return `${short} ${dd}.${mm}.`;
+}
+
+/** Wochen-Sieger erst Sonntag (Spieltag) — vorher nur Tages-Treffer. */
+function championWeekReady(now = new Date()) {
+  const d = parseIsoDate(currentGameDateLabel(now)) || currentGameDate();
+  return pythonWeekday(d) === 6;
+}
+
+function computeChampionState(members) {
+  const rule = activeChampionRule();
+  if (rule.type === "manual") {
+    const winners = (rule.winners || []).map((name) => {
+      const m = findMemberByEnteredName(name);
+      return { name, m };
+    });
+    return {
+      rule,
+      dayHits: [],
+      weekWinners: [],
+      weekSlots: [],
+      topList: [],
+      manualWinners: winners,
+      pulsePts: null,
+    };
+  }
+  if (rule.type === "save_exact_and_closest") {
+    const target = Math.round(rule.day_target);
+    const allDays = vsDaySlotsForWeek(["mon", "tue", "wed", "thu", "fri", "sat"]).filter(
+      (s) => s.label
+    );
+    const weekSlots = vsDaySlotsForWeek(rule.week_days);
+    /** Flat list of every exact day hit (all names, no cap). */
+    const exactHits = [];
+    /** Knapp daneben (|Δ| 1–10) — oft mit „7.2M“ verwechselt wenn nur M angezeigt wird. */
+    const nearHits = [];
+    for (const slot of allDays) {
+      const scored = members
+        .map((m) => ({ m, pts: vsPointsAtLabel(m, slot.label) }))
+        .filter((x) => x.pts != null);
+      for (const h of scored) {
+        const pts = Math.round(h.pts);
+        const dist = Math.abs(pts - target);
+        if (dist === 0) exactHits.push({ slot, m: h.m, pts, dist: 0 });
+        else if (dist > 0 && dist <= 10) nearHits.push({ slot, m: h.m, pts, dist });
+      }
+    }
+    exactHits.sort(
+      (a, b) =>
+        a.slot.weekday - b.slot.weekday ||
+        String(a.m.name).localeCompare(String(b.m.name), "de")
+    );
+    nearHits.sort(
+      (a, b) =>
+        a.dist - b.dist ||
+        a.slot.weekday - b.slot.weekday ||
+        String(a.m.name).localeCompare(String(b.m.name), "de")
+    );
+    // Wochen-Sieger erst am Sonntag (nach kompletter VS-Woche) — vorher nur Tages-Treffer.
+    const weekReady = championWeekReady();
+    let weekWinners = [];
+    if (weekReady) {
+      const sums = members
+        .map((m) => {
+          let sum = 0;
+          let n = 0;
+          for (const slot of weekSlots) {
+            if (!slot.label) continue;
+            const pts = vsPointsAtLabel(m, slot.label);
+            if (pts == null) continue;
+            sum += pts;
+            n += 1;
+          }
+          return { m, sum, n, dist: Math.abs(sum - target) };
+        })
+        .filter((x) => x.n > 0);
+      let best = Infinity;
+      for (const x of sums) if (x.dist < best) best = x.dist;
+      weekWinners =
+        best === Infinity
+          ? []
+          : sums
+              .filter((x) => x.dist === best)
+              .sort((a, b) => String(a.m.name).localeCompare(String(b.m.name), "de"));
+    }
+    return {
+      rule,
+      exactHits,
+      nearHits,
+      dayHits: [],
+      weekWinners,
+      weekSlots,
+      weekReady,
+      topList: [],
+      pulsePts: weekWinners[0] ? weekWinners[0].sum : exactHits[0] ? exactHits[0].pts : null,
+    };
+  }
+  if (rule.type === "day_min") {
+    const dayMin = rule.day_min;
+    const days = vsDaySlotsForWeek(["mon", "tue", "wed", "thu", "fri", "sat"]).filter(
+      (s) => s.label
+    );
+    const dayHits = days.map((slot) => {
+      const hits = members
+        .map((m) => ({ m, pts: vsPointsAtLabel(m, slot.label) }))
+        .filter((x) => x.pts != null && x.pts >= dayMin)
+        .sort((a, b) => b.pts - a.pts || String(a.m.name).localeCompare(String(b.m.name), "de"));
+      return { slot, hits };
+    });
+    const top = dayHits.flatMap((d) => d.hits).sort((a, b) => b.pts - a.pts);
+    return {
+      rule,
+      exactHits: [],
+      dayHits,
+      weekWinners: [],
+      weekSlots: [],
+      topList: top.slice(0, 5).map((x) => x.m),
+      pulsePts: top[0] ? top[0].pts : null,
+    };
+  }
+  // max_score (default)
+  const ranked = members
+    .map((m) => ({ m, pts: vsMetric(m) }))
+    .filter((x) => x.pts != null && x.pts > 0)
+    .sort((a, b) => b.pts - a.pts);
+  return {
+    rule: { type: "max_score" },
+    exactHits: [],
+    dayHits: [],
+    weekWinners: [],
+    weekSlots: [],
+    topList: ranked.slice(0, 5).map((x) => x.m),
+    pulsePts: ranked[0] ? ranked[0].pts : null,
+  };
+}
+
+function renderChampionWidget(champState, vsReady, vsEmptyMsg) {
+  const rule = champState.rule;
+  if (rule.type === "manual") {
+    const title = rule.title || "Champion";
+    const winners = champState.manualWinners || [];
+    const rows = winners
+      .map((w, i) => {
+        const display = w.m ? w.m.name : w.name;
+        const hint = w.m ? "" : " · Freitext";
+        return (
+          `<li><span class="rank">${i + 1}</span>` +
+          `<span class="who">${esc(display)}${hint ? `<span class="champ-freitext">${hint}</span>` : ""}</span>` +
+          `<span class="val"></span></li>`
+        );
+      })
+      .join("");
+    const noteHtml = rule.note
+      ? `<p class="sub champ-note">${esc(rule.note)}</p>`
+      : "";
+    return widgetShell(
+      "champion",
+      "Champion",
+      `${esc(title)} · manuell`,
+      noteHtml +
+        (rows
+          ? `<ul class="rank-list champ-list">${rows}</ul>`
+          : `<p class="sub">Noch keine Gewinner eingetragen.</p>`),
+      { className: "champ-widget", span: "span-12" }
+    );
+  }
+  if (!vsReady) {
+    return widgetShell(
+      "champion",
+      "Champion",
+      esc(vsEmptyMsg),
+      "",
+      { className: "champ-widget", span: "span-12" }
+    );
+  }
+  if (rule.type === "save_exact_and_closest") {
+    const targetLabel = fmtPts(rule.day_target);
+    const weekDaysLabel = (rule.week_days || [])
+      .map((d) => CHAMPION_DAY_LABEL_DE[d] || d)
+      .join("–");
+    const exactRows = (champState.exactHits || [])
+      .map(
+        (h) =>
+          `<li><span class="rank">${esc(formatChampDayLabel(h.slot))}</span>` +
+          `<span class="who">${esc(h.m.name)}</span>` +
+          `<span class="val">${fmtPts(h.pts)}</span></li>`
+      )
+      .join("");
+    const nearRows = (champState.nearHits || [])
+      .slice(0, 8)
+      .map(
+        (h) =>
+          `<li><span class="rank">${esc(formatChampDayLabel(h.slot))}</span>` +
+          `<span class="who">${esc(h.m.name)}</span>` +
+          `<span class="val">${fmtPts(h.pts)} · Δ ${fmtPts(h.dist)}</span></li>`
+      )
+      .join("");
+    const weekReady = !!champState.weekReady;
+    const weekRows = (champState.weekWinners || [])
+      .map(
+        (w) =>
+          `<li><span class="rank">Δ</span>` +
+          `<span class="who">${esc(w.m.name)}</span>` +
+          `<span class="val">${fmtPts(w.sum)} · Δ ${fmtPts(w.dist)}</span></li>`
+      )
+      .join("");
+    const weekBody = !weekReady
+      ? `<p class="sub">Erst Sonntag — Summe ${esc(weekDaysLabel)} am nächsten an ${esc(
+          targetLabel
+        )}</p>`
+      : weekRows
+        ? `<ul class="rank-list champ-list">${weekRows}</ul>`
+        : `<p class="sub">${esc(vsEmptyMsg)}</p>`;
+    const body =
+      `<div class="champ-blocks">` +
+      `<div class="champ-block">` +
+      `<p class="champ-section-label">Tages-Treffer · exakt ${esc(targetLabel)}</p>` +
+      (exactRows
+        ? `<ul class="rank-list champ-list">${exactRows}</ul>`
+        : `<p class="sub">Noch kein Exact-Treffer.</p>`) +
+      (nearRows
+        ? `<p class="champ-section-label">Knapp daneben (nicht Exact, Δ≤10)</p>` +
+          `<ul class="rank-list champ-list">${nearRows}</ul>`
+        : "") +
+      `</div>` +
+      `<div class="champ-block">` +
+      `<p class="champ-section-label">Wochen-Sieger</p>` +
+      weekBody +
+      `</div></div>`;
+    return widgetShell(
+      "champion",
+      "Champion",
+      `Save-Woche · Tagesziel ${esc(targetLabel)} exakt · Wochen-Sieger Sonntag`,
+      body,
+      { className: "champ-widget", span: "span-12" }
+    );
+  }
+  if (rule.type === "day_min") {
+    const minLabel = fmtPts(rule.day_min);
+    const dayRows = champState.dayHits
+      .filter((dh) => dh.hits.length)
+      .map((dh) => {
+        const who = dh.hits
+          .map((h) => `${esc(h.m.name)} (${fmtPts(h.pts)})`)
+          .join(", ");
+        return (
+          `<li><span class="rank">${esc(formatChampDayLabel(dh.slot))}</span>` +
+          `<span class="who">${who}</span>` +
+          `<span class="val">≥ ${esc(minLabel)}</span></li>`
+        );
+      })
+      .join("");
+    return widgetShell(
+      "champion",
+      "Champion",
+      `Tag ≥ ${esc(minLabel)} · alle Treffer`,
+      dayRows
+        ? `<ul class="rank-list champ-list">${dayRows}</ul>`
+        : `<p class="sub">${esc(vsEmptyMsg)}</p>`,
+      { className: "champ-widget", span: "span-12" }
+    );
+  }
+  const head = champState.topList[0];
+  const body =
+    (head
+      ? `<p class="sub">${esc(head.name)} · ${fmtPts(vsMetric(head))}</p>`
+      : `<p class="sub">${esc(vsEmptyMsg)}</p>`) +
+    renderRankList(
+      head ? champState.topList.slice(1) : [],
+      (m) => fmtPts(vsMetric(m)),
+      vsEmptyMsg
+    );
+  return widgetShell("champion", "Champion", "Wochensumme", body, {
+    className: "champ-widget",
+    span: "span-12",
+  });
 }
 
 function renderRankList(items, valueFn, emptyMsg) {
@@ -794,40 +1425,260 @@ function renderRankList(items, valueFn, emptyMsg) {
   );
 }
 
+/** True if member has any KPI signal — not just a 0% ghost after Fresh Start / name miss. */
+function hasActivitySignal(m) {
+  if ((Number(m.donations) || 0) > 0) return true;
+  if ((Number(m.vs_week_sum) || Number(m.vs_latest) || 0) > 0) return true;
+  if ((Number(m.season_activity) || 0) > 0) return true;
+  // KPI Kills: nur echtes Wochen-Δ (kein Fake-+100% bei einer Spalte).
+  if ((Number(m.kills_delta) || 0) > 0) return true;
+  if (m.kills_pct != null && !Number.isNaN(Number(m.kills_pct)) && Number(m.kills_pct) > 0) {
+    return true;
+  }
+  const cats = m.season_cats || {};
+  for (const key of Object.keys(cats)) {
+    if ((Number(cats[key] && cats[key].pts) || 0) > 0) return true;
+  }
+  return false;
+}
+
+function wenigAktivMembers(members) {
+  const n = Math.min(10, Math.max(5, WENIG_AKTIV_COUNT));
+  return members
+    .filter(
+      (m) =>
+        m.active &&
+        m.activity != null &&
+        !Number.isNaN(Number(m.activity)) &&
+        hasActivitySignal(m)
+    )
+    .slice()
+    .sort(
+      (a, b) =>
+        Number(a.activity) - Number(b.activity) ||
+        String(a.name).localeCompare(String(b.name), "de")
+    )
+    .slice(0, n);
+}
+
+function activityTrendPoints() {
+  const raw = (DATA && DATA.activity_trend) || [];
+  return raw
+    .map((p) => ({
+      date: String(p.date || ""),
+      avg: Number(p.avg),
+      n: Number(p.n) || 0,
+    }))
+    .filter((p) => p.date && Number.isFinite(p.avg));
+}
+
+function loadCollapseState() {
+  if (collapseState) return collapseState;
+  try {
+    collapseState = JSON.parse(sessionStorage.getItem(COLLAPSE_STORAGE_KEY) || "{}") || {};
+  } catch (e) {
+    collapseState = {};
+  }
+  return collapseState;
+}
+
+function isWidgetCollapsed(id, defaultCollapsed) {
+  const s = loadCollapseState();
+  if (Object.prototype.hasOwnProperty.call(s, id)) return !!s[id];
+  return !!defaultCollapsed;
+}
+
+function setWidgetCollapsed(id, collapsed) {
+  const s = loadCollapseState();
+  s[id] = !!collapsed;
+  try {
+    sessionStorage.setItem(COLLAPSE_STORAGE_KEY, JSON.stringify(s));
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+/**
+ * Collapsible overview widget shell.
+ * @param {string} id
+ * @param {string} title
+ * @param {string} subHtml already-escaped or plain via esc in caller
+ * @param {string} bodyHtml
+ * @param {{ className?: string, defaultCollapsed?: boolean, span?: string }} [opts]
+ */
+function widgetShell(id, title, subHtml, bodyHtml, opts) {
+  const o = opts || {};
+  const collapsed = isWidgetCollapsed(id, !!o.defaultCollapsed);
+  const span = o.span || "span-12";
+  const extra = o.className ? " " + o.className : "";
+  return (
+    `<article class="widget ${span} glass${extra}" data-collapse-id="${esc(id)}">` +
+    `<button type="button" class="widget-toggle" aria-expanded="${collapsed ? "false" : "true"}">` +
+    `<span class="widget-toggle-text"><h3>${esc(title)}</h3>` +
+    (subHtml ? `<p class="sub">${subHtml}</p>` : "") +
+    `</span><span class="widget-chevron" aria-hidden="true"></span></button>` +
+    `<div class="widget-body"${collapsed ? " hidden" : ""}>${bodyHtml}</div></article>`
+  );
+}
+
+function pulseGesamtDonation(members) {
+  let best = null;
+  let pts = 0;
+  for (const m of members) {
+    const d = Number(m.donations) || 0;
+    if (d > pts) {
+      pts = d;
+      best = m;
+    }
+  }
+  return { m: best, pts };
+}
+
+function activityTrendSummary(points) {
+  if (!points.length) return "Keine Verlaufsdaten";
+  if (points.length === 1) return `Stand ${fmtPct(points[0].avg)}`;
+  const first = points[0].avg;
+  const last = points[points.length - 1].avg;
+  const delta = last - first;
+  const abs = Math.abs(delta);
+  const label = fmtPct(abs);
+  if (abs < 0.005) return `Stabil · zuletzt ${fmtPct(last)}`;
+  if (delta > 0) return `Steigend · +${label} · zuletzt ${fmtPct(last)}`;
+  return `Fallend · −${label} · zuletzt ${fmtPct(last)}`;
+}
+
+/** Ø-Activity-Verlauf body (Archiv + Live) — wrapped by widgetShell in Overview. */
+function renderActivityTrendChartBody() {
+  const series = activityTrendPoints();
+  if (!series.length) {
+    return {
+      summary: "Gesamtverlauf",
+      body: '<p class="sub">Noch keine Archiv-Snapshots für den Trend.</p>',
+    };
+  }
+  const summary = activityTrendSummary(series);
+  const W = 640;
+  const H = 220;
+  const pad = { t: 18, r: 16, b: 36, l: 44 };
+  const iw = W - pad.l - pad.r;
+  const ih = H - pad.t - pad.b;
+  const n = series.length;
+  const xAt = (i) => pad.l + (n === 1 ? iw / 2 : (i / (n - 1)) * iw);
+  const yAt = (v) => pad.t + ih - Math.min(1, Math.max(0, v)) * ih;
+  const path = series
+    .map((p, i) => `${i ? "L" : "M"}${xAt(i).toFixed(1)},${yAt(p.avg).toFixed(1)}`)
+    .join(" ");
+  const area =
+    `M${xAt(0).toFixed(1)},${yAt(0).toFixed(1)} ` +
+    series.map((p, i) => `L${xAt(i).toFixed(1)},${yAt(p.avg).toFixed(1)}`).join(" ") +
+    ` L${xAt(n - 1).toFixed(1)},${yAt(0).toFixed(1)} Z`;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => {
+    const y = yAt(t);
+    return (
+      `<line class="chart-grid" x1="${pad.l}" y1="${y.toFixed(1)}" x2="${W - pad.r}" y2="${y.toFixed(1)}" />` +
+      `<text class="chart-tick" x="${pad.l - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end">${esc(
+        fmtPct(t)
+      )}</text>`
+    );
+  });
+  const step = n > 12 ? Math.ceil(n / 8) : 1;
+  const labels = series
+    .map((p, i) => {
+      if (i % step !== 0 && i !== n - 1) return "";
+      return `<text class="chart-x" x="${xAt(i).toFixed(1)}" y="${H - 12}" text-anchor="middle">${esc(
+        String(p.date).slice(5)
+      )}</text>`;
+    })
+    .join("");
+  const dots = series
+    .map(
+      (p, i) =>
+        `<circle class="chart-dot dawn" cx="${xAt(i).toFixed(1)}" cy="${yAt(p.avg).toFixed(1)}" r="3.5">` +
+        `<title>${esc(p.date)} Ø ${fmtPct(p.avg)}${p.n ? ` · n=${p.n}` : ""}</title></circle>`
+    )
+    .join("");
+  return {
+    summary: esc(summary),
+    body:
+      '<p class="sub">Ø Activity der Aktiven · Archiv (+ live)</p>' +
+      '<div class="vs-chart">' +
+      `<svg class="activity-trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="Activity-Verlauf">` +
+      ticks.join("") +
+      `<path class="chart-area dawn" d="${area}" />` +
+      `<path class="chart-line dawn" d="${path}" fill="none" />` +
+      dots +
+      labels +
+      "</svg></div>",
+  };
+}
+
+/** Compact week day strip for Overview (not a card wall). */
+function renderVsCompareCompact(days) {
+  const sorted = vsCompareDaysSorted(days);
+  if (!sorted.length) return { summary: "", body: "" };
+  let wins = 0;
+  let losses = 0;
+  for (const d of sorted) {
+    if (/win/i.test(String(d.result || ""))) wins += 1;
+    else if (/loss/i.test(String(d.result || ""))) losses += 1;
+  }
+  const last = sorted[sorted.length - 1];
+  const summary = esc(
+    `${sorted.length} Tag${sorted.length === 1 ? "" : "e"} · ${wins}W/${losses}L` +
+      (last ? ` · zuletzt Δ ${fmtPts(last.delta)}` : "")
+  );
+  const head =
+    "<thead><tr><th>Tag</th><th>Ergebnis</th><th class=\"num\">DawN</th>" +
+    "<th class=\"num\">Gegner</th><th class=\"num\">Δ</th></tr></thead>";
+  const bodyRows = sorted
+    .map((d) => {
+      const win = /win/i.test(String(d.result || ""));
+      const loss = /loss/i.test(String(d.result || ""));
+      const cls = win ? "win" : loss ? "loss" : "";
+      return (
+        `<tr class="${cls}"><td>${esc(String(d.date).slice(5))}</td>` +
+        `<td>${esc(d.result || "—")}</td>` +
+        `<td class="num">${fmtPts(d.dawn)}</td>` +
+        `<td class="num">${fmtPts(d.opponent)}</td>` +
+        `<td class="num">${fmtPts(d.delta)}</td></tr>`
+      );
+    })
+    .join("");
+  return {
+    summary,
+    body:
+      '<div class="table-wrap"><table class="t compact vs-compare-table">' +
+      head +
+      `<tbody>${bodyRows}</tbody></table></div>` +
+      '<p class="sub">Details &amp; Gegner-Rangliste → Tab Gegner</p>',
+  };
+}
+
 function renderOverviewWidgets() {
-  const members = filteredMembers();
+  // Overview = aktuelle VS-Woche. Kein Filter, kein Woche/Gesamt-Toggle.
+  periodMode = "woche";
+  const roster = DATA.members || [];
+  const champState = computeChampionState(roster);
   const vsReady = hasVsSheetData();
   const vsEmptyMsg = !vsReady ? "Keine VS-Daten verfügbar" : noVsDataMessage();
-  const topVs = members
-    .map((m) => ({ m, pts: vsMetric(m) }))
-    .filter((x) => x.pts != null && x.pts > 0)
-    .sort((a, b) => b.pts - a.pts)
-    .slice(0, 5)
-    .map((x) => x.m);
-  const champ = topVs[0];
-  const underQuota = members
-    .filter((m) => memberBelowQuotaForPeriod(m))
-    .sort((a, b) => String(a.name).localeCompare(String(b.name), "de"))
-    .slice(0, 8);
-  const topDon = members
+  const underQuota = roster
+    .filter((m) => /below/i.test(String(m.vs_flag || "")))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), "de"));
+  const topDonWeek = roster
     .map((m) => ({ m, pts: donationMetric(m) }))
     .filter((x) => x.pts > 0)
     .sort((a, b) => b.pts - a.pts)
     .slice(0, 5)
     .map((x) => x.m);
-
+  const wenigAktiv = wenigAktivMembers(roster);
   const compare = sheetBlock("vs_compare");
   const days = (compare && compare.days) || [];
-  const compareWidget =
-    days.length > 0
-      ? `<article class="widget span-12 glass vs-overview-compare">${renderVsCompareDays(days)}</article>`
-      : "";
-
-  const vsPulse = vsPulseCounts(members);
-  const vsOk = vsPulse.ok;
-  const vsBelow = vsPulse.below;
-
-  const watchAll = buildWatchlistEntries(members, compare);
+  const cmp = days.length ? renderVsCompareCompact(days) : null;
+  const trend = renderActivityTrendChartBody();
+  const vsOk = roster.filter((m) => m.vs_flag === "OK").length;
+  const vsBelow = roster.filter((m) => /below/i.test(String(m.vs_flag || ""))).length;
+  const topDonGesamt = pulseGesamtDonation(roster);
+  const watchAll = buildWatchlistEntries(roster, compare);
   const watchShort = watchAll.slice(0, WATCHLIST_DISPLAY_MAX);
   const watchSubExtra =
     watchAll.length > watchShort.length
@@ -835,83 +1686,143 @@ function renderOverviewWidgets() {
       : watchAll.length
         ? ` · ${watchAll.length} Einträge`
         : "";
-  const watchSub =
-    periodMode === "tag"
-      ? `Heute: VS unter Quote (nur wenn Tages-Spalte + Punkte)${watchSubExtra}`
-      : periodMode === "woche"
-        ? `Woche: VS-Flags & Vergleich${watchSubExtra}`
-        : `Gesamt-KPI: Activity & VS-Flags${watchSubExtra}`;
-
-  const periodHint =
-    periodMode === "tag"
-      ? "VS & Spende · heutiger Spieltag"
-      : periodMode === "woche"
-        ? "VS Wochensumme · Spende Wochensumme"
-        : "Sheet-Stand · VS Latest · Spende Dashboard · VS-Flags";
-
-  const champHtml = champ
-    ? `<p class="sub">${esc(champ.name)} · ${fmtPts(vsMetric(champ))}</p>`
-    : `<p class="sub">${esc(vsEmptyMsg)}</p>`;
+  const savePushAll = buildSavePushEntries(roster);
+  const savePushShort = savePushAll.slice(0, WATCHLIST_DISPLAY_MAX);
+  const savePushSub =
+    activeVsWeekMode() !== "save"
+      ? "Nur in Save-Wochen"
+      : savePushAll.length > savePushShort.length
+        ? `Save · &gt;15M/Tag · ${savePushAll.length} gesamt, Top ${savePushShort.length}`
+        : savePushAll.length
+          ? `Save · &gt;15M/Tag · ${savePushAll.length}`
+          : "Save · &gt;15M/Tag · keine";
 
   return (
-    `<p class="sub">${esc(periodHint)} · ${members.length} Mitglieder nach Filter</p>` +
+    `<p class="ops-stand">${esc(dataRealityLine())}</p>` +
+    `<p class="sub">Ops · aktuelle VS-Woche · ${roster.length} Mitglieder</p>` +
     '<div class="widget-grid">' +
-    `<article class="widget span-4 glass"><h3>Champion VS</h3>${champHtml}` +
-    renderRankList(vsReady && champ ? topVs.slice(1) : [], (m) => fmtPts(vsMetric(m)), vsEmptyMsg) +
-    "</article>" +
-    `<article class="widget span-4 glass"><h3>Top VS</h3><p class="sub">${
-      periodMode === "gesamt" ? "Wochenstand (Sheet Latest)" : periodMode === "woche" ? "Wochensumme" : "Heute"
-    }</p>` +
-    renderRankList(vsReady ? topVs : [], (m) => fmtPts(vsMetric(m)), vsEmptyMsg) +
-    "</article>" +
-    `<article class="widget span-4 glass"><h3>Unter Quote</h3><p class="sub">${vsBelow} gesamt</p>` +
-    (underQuota.length
-      ? "<ul class=\"rank-list\">" +
-        underQuota
-          .map(
-            (m) =>
-              `<li><span class="rank">!</span><span class="who">${esc(m.name)}</span>` +
-              `<span class="val">${underQuotaBadge(m)}</span></li>`
-          )
-          .join("") +
-        "</ul>"
-      : `<p class="sub">${esc(periodMode === "tag" && !hasSheetDateColumn("vs", currentGameDateLabel()) ? noVsDataMessage() : "Keine unter Quote im Filter.")}</p>`) +
-    "</article>" +
-    `<article class="widget span-4 glass"><h3>Top Spende</h3><p class="sub">${periodMode === "tag" ? "Heute" : periodMode === "woche" ? "Wochensumme" : "Gesamt"}</p>` +
-    renderRankList(topDon, (m) => fmtNum(donationMetric(m)), noDonationDataMessage()) +
-    "</article>" +
-    compareWidget +
-    `<article class="widget span-12 glass"><h3>Pulse</h3><div class="pulse-row">` +
-    `<div class="pulse-pill"><strong>${fmtPct(avgActFiltered(members))}</strong>Ø Activity</div>` +
-    `<div class="pulse-pill"><strong>${vsOk}</strong>VS OK</div>` +
-    `<div class="pulse-pill"><strong>${vsBelow}</strong>Unter Quote</div>` +
-    `<div class="pulse-pill"><strong>${fmtNum(
-      topDon[0] ? donationMetric(topDon[0]) : null
-    )}</strong>Top Spende</div>` +
-    `<div class="pulse-pill"><strong>${fmtPts(champ ? vsMetric(champ) : null)}</strong>Top VS</div>` +
-    "</div></article>" +
-    `<article class="widget span-12 glass"><h3>Watchlist</h3><p class="sub">${esc(watchSub)}</p>` +
-    (watchShort.length
-      ? "<ul class=\"rank-list\">" +
-        watchShort
-          .map(
-            (w) =>
-              `<li><span class="rank">•</span><span class="who">${esc(w.m.name)}</span>` +
-              `<span class="val">${esc(w.reason)}</span></li>`
-          )
-          .join("") +
-        "</ul>"
-      : '<p class="sub">Alles ruhig im Filter.</p>') +
-    "</article></div>"
+    renderChampionWidget(champState, vsReady, vsEmptyMsg) +
+    widgetShell(
+      "under-quota",
+      "Unter Quote",
+      `${underQuota.length} · diese Woche`,
+      underQuota.length
+        ? "<ul class=\"rank-list\">" +
+            underQuota
+              .map(
+                (m) =>
+                  `<li><span class="rank">!</span><span class="who">${esc(m.name)}</span>` +
+                  `<span class="val">${vsBadge(m.vs_flag)}</span></li>`
+              )
+              .join("") +
+            "</ul>"
+        : '<p class="sub">Keine unter Quote.</p>',
+      { span: "span-6" }
+    ) +
+    widgetShell(
+      "top-don",
+      "Top Spende",
+      "Wochensumme · Top 5",
+      renderRankList(topDonWeek, (m) => fmtNum(donationMetric(m)), noDonationDataMessage()),
+      { span: "span-6" }
+    ) +
+    widgetShell(
+      "wenig-aktiv",
+      "Wenig aktiv",
+      `Gesamt-KPI · niedrigste Activity · ${wenigAktiv.length}`,
+      wenigAktiv.length
+        ? "<ol class=\"rank-list\">" +
+            wenigAktiv
+              .map(
+                (m, i) =>
+                  `<li><span class="rank">${i + 1}</span>` +
+                  `<span class="who">${esc(m.name)}</span>` +
+                  `<span class="val">${esc(m.activity_display || fmtPct(m.activity))}</span></li>`
+              )
+              .join("") +
+            "</ol>"
+        : '<p class="sub">Keine Activity-Werte.</p>',
+      { span: "span-6" }
+    ) +
+    widgetShell(
+      "pulse",
+      "Pulse",
+      "Gesamtverlauf",
+      `<div class="pulse-row">` +
+        `<div class="pulse-pill"><strong>${fmtPct(avgActFiltered(roster))}</strong>Ø Activity</div>` +
+        `<div class="pulse-pill"><strong>${vsOk}</strong>VS OK</div>` +
+        `<div class="pulse-pill"><strong>${vsBelow}</strong>Unter Quote</div>` +
+        `<div class="pulse-pill"><strong>${fmtNum(topDonGesamt.pts || null)}</strong>Top Spende</div>` +
+        `<div class="pulse-pill"><strong>${
+          champState.rule && champState.rule.type === "manual"
+            ? esc(champState.rule.title || "Manuell")
+            : fmtPts(champState.pulsePts)
+        }</strong>Champion</div></div>`,
+      { span: "span-6" }
+    ) +
+    widgetShell("activity-trend", "Activity-Verlauf", trend.summary, trend.body, {
+      span: "span-12",
+      defaultCollapsed: false,
+    }) +
+    (cmp
+      ? widgetShell("vs-compare", "VS-Vergleich · Woche", cmp.summary, cmp.body, {
+          span: "span-12",
+          className: "vs-overview-compare",
+          defaultCollapsed: false,
+        })
+      : "") +
+    widgetShell(
+      "watchlist",
+      "Watchlist",
+      `Unter Quote · Activity${watchSubExtra}`,
+      watchShort.length
+        ? "<ul class=\"rank-list watch-list\">" +
+            watchShort
+              .map(
+                (w) =>
+                  `<li><span class="who">${esc(w.m.name)}</span>` +
+                  `<span class="val">${esc(w.reason)}</span></li>`
+              )
+              .join("") +
+            "</ul>"
+        : '<p class="sub">Alles ruhig.</p>',
+      { span: "span-12", className: "watch-widget", defaultCollapsed: false }
+    ) +
+    widgetShell(
+      "save-push",
+      "Save · über 15M",
+      savePushSub,
+      savePushShort.length
+        ? "<ul class=\"rank-list\">" +
+            savePushShort
+              .map(
+                (e) =>
+                  `<li><span class="rank">↑</span><span class="who">${esc(e.m.name)}</span>` +
+                  `<span class="val">${esc(e.dayShort)} · ${fmtPts(e.pts)}</span></li>`
+              )
+              .join("") +
+            "</ul>"
+        : activeVsWeekMode() === "save"
+          ? '<p class="sub">Niemand über 15M/Tag.</p>'
+          : '<p class="sub">Nur in Save-Wochen sichtbar.</p>',
+      { span: "span-12", defaultCollapsed: false }
+    ) +
+    "</div>"
   );
 }
 
 function bindOverviewControls(root) {
-  root.querySelectorAll("[data-period]").forEach((btn) => {
+  root.querySelectorAll(".widget-toggle").forEach((btn) => {
     btn.addEventListener("click", () => {
-      periodMode = btn.dataset.period;
-      persistFilterState();
-      renderAllViews();
+      const art = btn.closest("[data-collapse-id]");
+      if (!art) return;
+      const id = art.getAttribute("data-collapse-id");
+      const body = art.querySelector(".widget-body");
+      const open = btn.getAttribute("aria-expanded") === "true";
+      const nextOpen = !open;
+      btn.setAttribute("aria-expanded", String(nextOpen));
+      if (body) body.hidden = !nextOpen;
+      setWidgetCollapsed(id, !nextOpen);
     });
   });
 }
@@ -921,7 +1832,8 @@ function updateFilterCount() {
   if (!mount || !DATA) return;
   const countEl = mount.querySelector(".filter-count");
   if (countEl) {
-    countEl.textContent = `${filteredMembers().length} / ${(DATA.members || []).length} sichtbar`;
+    const view = currentDashboardView();
+    countEl.textContent = `${filteredMembers(view).length} / ${(DATA.members || []).length} sichtbar`;
   }
 }
 
@@ -950,15 +1862,28 @@ function bindFilterBarOnce(mount) {
     onFiltersChanged();
   });
   mount.addEventListener("change", (e) => {
-    if (e.target.id === "filterActive") {
+    const id = e.target.id;
+    if (id === "filterActive") {
       filters.activeOnly = e.target.checked;
       onFiltersChanged();
-    } else if (e.target.id === "filterVs") {
+    } else if (id === "filterVs") {
       filters.vsFlag = e.target.value;
+      onFiltersChanged();
+    } else if (id === "filterKillsTrend") {
+      filters.killsTrend = e.target.value;
+      onFiltersChanged();
+    } else if (id === "filterKillsSteep") {
+      filters.killsSteep = e.target.value;
       onFiltersChanged();
     }
   });
   mount.addEventListener("click", (e) => {
+    if (e.target.closest("#filterReset")) {
+      filters = defaultFilters();
+      onFiltersChanged();
+      renderFilterBar();
+      return;
+    }
     const chip = e.target.closest(".role-chip");
     if (!chip || !chip.dataset.role) return;
     const role = chip.dataset.role;
@@ -980,29 +1905,103 @@ function syncFilterVisibility(view) {
   mount.hidden = !FILTERABLE_VIEWS.has(v);
 }
 
-function renderFilterBar() {
-  const mount = document.getElementById("filterMount");
-  if (!mount || !DATA) return;
-  syncFilterVisibility();
-  bindFilterBarOnce(mount);
+function filterFieldSearch() {
+  return (
+    '<div class="field"><label>Suche</label>' +
+    `<input type="search" id="filterSearch" placeholder="Name…" value="${esc(filters.search)}" autocomplete="off"></div>`
+  );
+}
+
+function filterFieldRoles() {
   const roleChips = ROLE_OPTIONS.map(
     (r) =>
       `<button type="button" class="role-chip" data-role="${r}" aria-pressed="${filters.roles.includes(r)}">${r}</button>`
   ).join("");
+  return '<div class="field"><label>Rolle</label><div class="role-chips">' + roleChips + "</div></div>";
+}
+
+function filterFieldActive() {
+  return `<label class="filter-check"><input type="checkbox" id="filterActive" ${
+    filters.activeOnly ? "checked" : ""
+  }> Nur Active</label>`;
+}
+
+function filterFieldVsFlag() {
+  return (
+    '<div class="field"><label>VS Flag</label>' +
+    `<select id="filterVs"><option value="all">Alle</option><option value="ok">OK</option><option value="below">Unter Quote</option></select></div>`
+  );
+}
+
+function filterFieldKillsTrend() {
+  return (
+    '<div class="field"><label>Tendenz</label>' +
+    `<select id="filterKillsTrend">` +
+    `<option value="all">Alle</option>` +
+    `<option value="up">↑ gestiegen</option>` +
+    `<option value="flat">→ gleich</option>` +
+    `<option value="unknown">· kein Vergleich</option>` +
+    `</select></div>`
+  );
+}
+
+function filterFieldKillsSteep() {
+  return (
+    '<div class="field"><label>Anstieg</label>' +
+    `<select id="filterKillsSteep">` +
+    `<option value="all">Alle</option>` +
+    `<option value="steep">steil</option>` +
+    `<option value="mild">mittel</option>` +
+    `<option value="flat">flach</option>` +
+    `</select></div>`
+  );
+}
+
+/** Passende Filter-Felder je Tab — nicht überall der gleiche VS-Filter. */
+function filterFieldsForView(view) {
+  const common = filterFieldSearch() + filterFieldRoles() + filterFieldActive();
+  switch (view) {
+    case "kills":
+      return common + filterFieldKillsTrend() + filterFieldKillsSteep();
+    case "vs":
+    case "overview":
+      return common + filterFieldVsFlag();
+    case "donations":
+    case "season":
+    case "events":
+    case "activity":
+      return common;
+    default: {
+      const _exhaustive = view;
+      return common;
+    }
+  }
+}
+
+function renderFilterBar() {
+  const mount = document.getElementById("filterMount");
+  if (!mount || !DATA) return;
+  const view = currentDashboardView();
+  syncFilterVisibility(view);
+  bindFilterBarOnce(mount);
+  if (!FILTERABLE_VIEWS.has(view)) {
+    mount.innerHTML = "";
+    return;
+  }
+  const n = filteredMembers(view).length;
+  const total = (DATA.members || []).length;
   mount.innerHTML =
     '<div class="filter-bar glass">' +
-    '<div class="field"><label>Suche</label>' +
-    `<input type="search" id="filterSearch" placeholder="Name…" value="${esc(filters.search)}" autocomplete="off"></div>` +
-    '<div class="field"><label>Rolle</label><div class="role-chips">' +
-    roleChips +
-    "</div></div>" +
-    '<div class="field"><label>VS Flag</label>' +
-    `<select id="filterVs"><option value="all">Alle</option><option value="ok">OK</option><option value="below">Unter Quote</option></select></div>` +
-    `<label class="filter-check"><input type="checkbox" id="filterActive" ${filters.activeOnly ? "checked" : ""}> Nur Active</label>` +
-    `<span class="filter-count">${filteredMembers().length} / ${(DATA.members || []).length} sichtbar</span>` +
+    filterFieldsForView(view) +
+    `<span class="filter-count">${n} / ${total} sichtbar</span>` +
+    '<button type="button" class="filter-reset" id="filterReset">Reset</button>' +
     "</div>";
   const vsSel = mount.querySelector("#filterVs");
   if (vsSel) vsSel.value = filters.vsFlag;
+  const trendSel = mount.querySelector("#filterKillsTrend");
+  if (trendSel) trendSel.value = filters.killsTrend;
+  const steepSel = mount.querySelector("#filterKillsSteep");
+  if (steepSel) steepSel.value = filters.killsSteep;
 }
 
 function renderAllViews() {
@@ -1010,6 +2009,7 @@ function renderAllViews() {
   renderKills(document.getElementById("view-kills"));
   renderDonations(document.getElementById("view-donations"));
   renderVs(document.getElementById("view-vs"));
+  renderGegner(document.getElementById("view-gegner"));
   renderSeason(document.getElementById("view-season"));
   renderEvents(document.getElementById("view-events"));
   renderActivity(document.getElementById("view-activity"));
@@ -1065,40 +2065,170 @@ function renderKpiCards() {
   );
 }
 
+/** Attr-safe JSON for row sort payloads. */
+function attrJson(obj) {
+  return JSON.stringify(obj == null ? {} : obj)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;");
+}
+
+function trendSortRank(t) {
+  if (t === "up") return 2;
+  if (t === "flat") return 1;
+  return 0;
+}
+
+function steepSortRank(s) {
+  if (s === "steep") return 3;
+  if (s === "mild") return 2;
+  if (s === "flat") return 1;
+  return 0;
+}
+
+function vsFlagSortRank(flag) {
+  const f = String(flag || "");
+  if (f === "OK") return 2;
+  if (/below/i.test(f)) return 0;
+  return 1;
+}
+
+let tableSortBound = false;
+
+function bindTableSortOnce() {
+  if (tableSortBound) return;
+  tableSortBound = true;
+  document.body.addEventListener("click", (e) => {
+    const th = e.target.closest("th.sortable");
+    if (!th) return;
+    const table = th.closest("table.t");
+    if (!table || !table.classList.contains("sortable-table")) return;
+    const key = th.dataset.sortKey;
+    if (!key) return;
+    const prev = table.dataset.sortKey;
+    let dir;
+    if (prev === key) {
+      dir = table.dataset.sortDir === "asc" ? "desc" : "asc";
+    } else {
+      dir = th.dataset.sortType === "num" ? "desc" : "asc";
+    }
+    table.dataset.sortKey = key;
+    table.dataset.sortDir = dir;
+    sortTableDom(table, key, dir);
+  });
+}
+
+function sortTableDom(table, key, dir) {
+  const tbody = table.tBodies[0];
+  if (!tbody) return;
+  const th = [...table.querySelectorAll("th.sortable")].find((h) => h.dataset.sortKey === key);
+  const type = (th && th.dataset.sortType) || "str";
+  const mult = dir === "asc" ? 1 : -1;
+  const rows = [...tbody.rows];
+  rows.sort((a, b) => {
+    let sa = {};
+    let sb = {};
+    try {
+      sa = JSON.parse(a.getAttribute("data-sort") || "{}");
+    } catch (err) {
+      sa = {};
+    }
+    try {
+      sb = JSON.parse(b.getAttribute("data-sort") || "{}");
+    } catch (err) {
+      sb = {};
+    }
+    let av = sa[key];
+    let bv = sb[key];
+    if (type === "num") {
+      const an = av == null || av === "" || Number.isNaN(Number(av)) ? null : Number(av);
+      const bn = bv == null || bv === "" || Number.isNaN(Number(bv)) ? null : Number(bv);
+      if (an == null && bn == null) return 0;
+      if (an == null) return 1;
+      if (bn == null) return -1;
+      if (an === bn) return 0;
+      return (an - bn) * mult;
+    }
+    return String(av ?? "").localeCompare(String(bv ?? ""), "de", { sensitivity: "base" }) * mult;
+  });
+  for (const r of rows) tbody.appendChild(r);
+  table.querySelectorAll("th.sortable").forEach((h) => {
+    const on = h.dataset.sortKey === key;
+    h.classList.toggle("sorted-asc", on && dir === "asc");
+    h.classList.toggle("sorted-desc", on && dir === "desc");
+    h.setAttribute("aria-sort", on ? (dir === "asc" ? "ascending" : "descending") : "none");
+  });
+}
+
+/**
+ * Interactive member/data table: click headers to sort.
+ * Row fields are display HTML; optional row._sort holds comparable values per column key.
+ */
 function memberTable(columns, rows, extraClass) {
+  bindTableSortOnce();
   const head = columns
-    .map((c) => `<th class="${esc(c.class || "")}">${esc(c.label)}</th>`)
+    .map((c) => {
+      const sortable = c.sortable !== false;
+      const sortType = c.sortType || (c.class === "num" ? "num" : "str");
+      const cls = [c.class || "", sortable ? "sortable" : ""].filter(Boolean).join(" ");
+      if (!sortable) return `<th class="${esc(cls)}">${esc(c.label)}</th>`;
+      return (
+        `<th class="${esc(cls)}" data-sort-key="${esc(c.key)}" data-sort-type="${esc(sortType)}" ` +
+        `role="columnheader" aria-sort="none" title="Klick: sortieren">` +
+        `${esc(c.label)}<span class="sort-ind" aria-hidden="true"></span></th>`
+      );
+    })
     .join("");
   const body = rows
     .map((row) => {
       const cls = row._inactive ? ' class="inactive"' : "";
-      return `<tr${cls}>${columns
+      const sortPayload = row._sort || {};
+      return `<tr${cls} data-sort="${attrJson(sortPayload)}">${columns
         .map((c) => `<td class="${esc(c.class || "")}">${row[c.key]}</td>`)
         .join("")}</tr>`;
     })
     .join("");
   const tbl = extraClass ? ` ${extraClass}` : "";
-  return `<div class="table-wrap"><table class="t${tbl}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  return (
+    `<div class="table-wrap"><table class="t sortable-table${tbl}">` +
+    `<thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`
+  );
 }
 
 function matrixTable(block, opts) {
   if (!block || !block.columns || !block.rows) return "";
-  const maxRows = (opts && opts.maxRows) || 40;
+  const maxRows = opts && opts.maxRows != null ? opts.maxRows : 10000;
+  const view = (opts && opts.view) || currentDashboardView();
   const cols = [{ key: "name", label: "Name", class: "name" }].concat(
     block.columns.map((c) => ({ key: c, label: c, class: "num" }))
   );
   let sourceRows = block.rows;
   if (!opts || opts.respectFilters !== false) {
-    const allowed = filteredNameSet();
+    const allowed = filteredNameSet(view);
     sourceRows = sourceRows.filter((r) => allowed.has(normalizeName(r.name)));
   }
   const rows = sourceRows.slice(0, maxRows).map((r) => {
-    const out = { name: `<span class="name">${esc(r.name)}</span>` };
+    const sort = { name: normalizeName(r.name) };
+    const out = {
+      name: `<span class="name">${esc(r.name)}</span>`,
+      _sort: sort,
+    };
     for (const c of block.columns) {
-      out[c] = fmtPts(r.values && r.values[c] != null ? r.values[c] : r.daily_scores && r.daily_scores[c]);
+      const raw =
+        r.values && r.values[c] != null
+          ? r.values[c]
+          : r.daily_scores && r.daily_scores[c];
+      out[c] = fmtPts(raw);
+      const n = raw == null || raw === "" ? null : Number(raw);
+      sort[c] = Number.isFinite(n) ? n : null;
     }
-    if (r.latest != null) out.latest = fmtPts(r.latest);
-    if (r.weekly_avg != null) out.weekly_avg = fmtPts(r.weekly_avg);
+    if (r.latest != null) {
+      out.latest = fmtPts(r.latest);
+      sort.latest = Number(r.latest);
+    }
+    if (r.weekly_avg != null) {
+      out.weekly_avg = fmtPts(r.weekly_avg);
+      sort.weekly_avg = Number(r.weekly_avg);
+    }
     return out;
   });
   if (block.summary_columns) {
@@ -1134,7 +2264,6 @@ function renderOverview(el) {
     '<div class="hero-meta">' +
     `<p class="hero-stand">Stand <strong>${esc(stand)}</strong>` +
     `<span class="hero-mode-chip">${esc(currentIsoWeekLabel())} · ${esc(vsWeekModeLabel())}</span></p>` +
-    renderPeriodToggle() +
     "</div>" +
     '<h2 class="hero-headline">DawN · <em>Ops Overview</em></h2>' +
     renderOverviewWidgets() +
@@ -1143,29 +2272,216 @@ function renderOverview(el) {
   bindOverviewControls(el);
 }
 
+/** Gegner-Allianz: Wochenlage aus VS Compare + Rangliste VS Opponent. */
+function renderGegner(el) {
+  const compare = sheetBlock("vs_compare");
+  const opp = sheetBlock("vs_opponent");
+  const days = vsCompareDaysSorted((compare && compare.days) || []);
+  let dawnSum = 0;
+  let oppSum = 0;
+  let meetings = days.length;
+  for (const d of days) {
+    dawnSum += Number(d.dawn) || 0;
+    oppSum += Number(d.opponent) || 0;
+  }
+  const delta = dawnSum - oppSum;
+  const weekLabel = currentIsoWeekLabel();
+
+  const dayRows = days.map((d) => {
+    const win = /win/i.test(String(d.result || ""));
+    const loss = /loss/i.test(String(d.result || ""));
+    return {
+      date: esc(d.date),
+      result: esc(d.result || "—"),
+      dawn: fmtPts(d.dawn),
+      opponent: fmtPts(d.opponent),
+      delta: fmtPts(d.delta),
+      dawn_n: d.dawn_count != null ? String(d.dawn_count) : "—",
+      opp_n: d.opp_count != null ? String(d.opp_count) : "—",
+      _sort: {
+        date: d.date || "",
+        result: d.result || "",
+        dawn: d.dawn,
+        opponent: d.opponent,
+        delta: d.delta,
+        dawn_n: d.dawn_count,
+        opp_n: d.opp_count,
+      },
+      _tone: win ? "win" : loss ? "loss" : "",
+    };
+  });
+
+  const dayCols = [
+    { key: "date", label: "Tag" },
+    { key: "result", label: "Ergebnis" },
+    { key: "dawn", label: "DawN", class: "num" },
+    { key: "opponent", label: "Gegner", class: "num" },
+    { key: "delta", label: "Δ", class: "num" },
+    { key: "dawn_n", label: "DawN n", class: "num" },
+    { key: "opp_n", label: "Gegner n", class: "num" },
+  ];
+
+  const oppRowsRaw = (opp && opp.rows) || [];
+  const scored = oppRowsRaw
+    .map((r) => {
+      const vals = r.values || {};
+      const cols = (opp.columns || []).filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(c));
+      let sum = 0;
+      let n = 0;
+      const byDay = {};
+      for (const c of cols) {
+        const v = vals[c];
+        if (v == null || v === "") continue;
+        const num = Number(v);
+        if (!Number.isFinite(num)) continue;
+        byDay[c] = num;
+        sum += num;
+        n += 1;
+      }
+      const latest = r.latest != null ? Number(r.latest) : sum;
+      return { name: r.name, sum: Number.isFinite(latest) ? latest : sum, n, byDay };
+    })
+    .filter((x) => x.name && x.sum > 0)
+    .sort((a, b) => b.sum - a.sum);
+
+  const top = scored.slice(0, 15);
+  const bottom = [...scored].sort((a, b) => a.sum - b.sum).slice(0, 10);
+  const median =
+    scored.length > 0 ? scored[Math.floor(scored.length / 2)].sum : null;
+  const topShare =
+    oppSum > 0 && top.length
+      ? top.slice(0, 5).reduce((s, x) => s + x.sum, 0) / oppSum
+      : null;
+
+  const strengthBody =
+    '<p class="sub">Höchste Tages-/Stand-Punkte der Gegner-Rangliste (aktueller Gegner)</p>' +
+    (top.length
+      ? memberTable(
+          [
+            { key: "rank", label: "#" },
+            { key: "name", label: "Name" },
+            { key: "pts", label: "Punkte", class: "num" },
+          ],
+          top.map((x, i) => ({
+            rank: String(i + 1),
+            name: `<span class="name">${esc(x.name)}</span>`,
+            pts: fmtPts(x.sum),
+            _sort: { rank: i + 1, name: normalizeName(x.name), pts: x.sum },
+          })),
+          "compact"
+        )
+      : '<p class="sub">Keine VS-Opponent-Daten.</p>');
+
+  const weakBody =
+    '<p class="sub">Niedrigste Punkte — mögliche schwache Slots</p>' +
+    (bottom.length
+      ? memberTable(
+          [
+            { key: "rank", label: "#" },
+            { key: "name", label: "Name" },
+            { key: "pts", label: "Punkte", class: "num" },
+          ],
+          bottom.map((x, i) => ({
+            rank: String(i + 1),
+            name: `<span class="name">${esc(x.name)}</span>`,
+            pts: fmtPts(x.sum),
+            _sort: { rank: i + 1, name: normalizeName(x.name), pts: x.sum },
+          })),
+          "compact"
+        )
+      : '<p class="sub">Keine Daten.</p>');
+
+  const analysis =
+    `<div class="meta-grid">` +
+    `<div class="meta-chip"><span class="k">Treffen diese Woche</span><span class="v">${meetings}</span></div>` +
+    `<div class="meta-chip"><span class="k">DawN Summe</span><span class="v">${fmtPts(dawnSum)}</span></div>` +
+    `<div class="meta-chip"><span class="k">Gegner Summe</span><span class="v">${fmtPts(oppSum)}</span></div>` +
+    `<div class="meta-chip"><span class="k">Δ</span><span class="v">${fmtPts(delta)}</span></div>` +
+    `<div class="meta-chip"><span class="k">Gegner-Spieler</span><span class="v">${scored.length}</span></div>` +
+    `<div class="meta-chip"><span class="k">Median Gegner</span><span class="v">${fmtPts(median)}</span></div>` +
+    (topShare != null
+      ? `<div class="meta-chip"><span class="k">Top-5-Anteil</span><span class="v">${fmtPct(
+          topShare
+        )}</span></div>`
+      : "") +
+    `</div>` +
+    `<p class="sub">Mehrfach-Treffen: sobald mehrere VS-Tage / Wiederholungen vorliegen, werden Stärken·Schwächen hier verdichtet. Allianz-Tag folgt, sobald Capture ihn liefert.</p>`;
+
+  el.innerHTML =
+    '<section class="panel glass"><h2>Gegner</h2>' +
+    `<p class="lead">${esc(weekLabel)} · Wochenlage gegen die aktuelle Gegner-Allianz</p>` +
+    analysis +
+    "<h3>Tage</h3>" +
+    (dayRows.length
+      ? memberTable(dayCols, dayRows, "compact")
+      : '<p class="sub">Noch keine VS-Compare-Tage.</p>') +
+    '<div class="widget-grid" style="margin-top:16px">' +
+    `<article class="widget span-6 glass"><h3>Stärken</h3>${strengthBody}</article>` +
+    `<article class="widget span-6 glass"><h3>Schwächen</h3>${weakBody}</article>` +
+    "</div></section>";
+}
+
+function killsTrendBadge(m) {
+  const t = String(m.kills_trend || "");
+  if (t === "up") return '<span class="badge ok" title="gestiegen">↑</span>';
+  if (t === "flat") return '<span class="badge off" title="gleichbleibend">→</span>';
+  return '<span class="badge off" title="noch kein Vergleich">·</span>';
+}
+
+function killsSteepLabel(m) {
+  const s = String(m.kills_steep || "");
+  if (s === "steep") return '<span class="badge ok">steil</span>';
+  if (s === "mild") return '<span class="badge warn">mittel</span>';
+  if (s === "flat") {
+    if (String(m.kills_trend) === "up") return '<span class="badge off">flach</span>';
+    return '<span class="badge off">—</span>';
+  }
+  return "—";
+}
+
+function killsDeltaCell(m) {
+  const d = m.kills_delta;
+  if (d == null || Number.isNaN(Number(d))) return "—";
+  const n = Number(d);
+  if (n > 0) return `+${fmtPts(n)}`;
+  return "±0";
+}
+
 function renderKills(el) {
-  const block = sheetBlock("kills");
   const cols = [
     { key: "role", label: "Rolle" },
     { key: "name", label: "Name" },
-    { key: "kills", label: "Kills Δ", class: "num" },
-    { key: "activity", label: "Activity", class: "num" },
-    { key: "events", label: "Events" },
+    { key: "stand", label: "Kills", class: "num" },
+    { key: "delta", label: "Δ", class: "num" },
+    { key: "trend", label: "Tendenz", sortType: "num" },
+    { key: "steep", label: "Anstieg", sortType: "num" },
   ];
-  const rows = sortedMembers((a, b) => (b.kills_pct ?? -1) - (a.kills_pct ?? -1)).map((m) => ({
+  const rows = sortedMembers(
+    (a, b) => (Number(b.kills_abs) || 0) - (Number(a.kills_abs) || 0),
+    "kills"
+  ).map((m) => ({
     _inactive: !m.active,
     role: esc(m.role),
     name: `<span class="name">${esc(m.name)}</span>`,
-    kills: esc(m.kills || "—"),
-    activity: esc(m.activity_display || fmtPct(m.activity)),
-    events: esc(m.events || "—"),
+    stand: m.kills_abs != null ? fmtPts(m.kills_abs) : "—",
+    delta: killsDeltaCell(m),
+    trend: killsTrendBadge(m),
+    steep: killsSteepLabel(m),
+    _sort: {
+      role: m.role || "",
+      name: normalizeName(m.name),
+      stand: m.kills_abs != null ? Number(m.kills_abs) : null,
+      delta: m.kills_delta != null ? Number(m.kills_delta) : null,
+      trend: trendSortRank(m.kills_trend),
+      steep: steepSortRank(m.kills_steep),
+    },
   }));
+  const lead = killsCompareReady()
+    ? "Δ / Tendenz / Anstieg · Header sortieren · Filter oben"
+    : "Spalten Δ / Tendenz / Anstieg bereit — Werte ab 2. KW-Spalte · Header sortieren";
   el.innerHTML =
     '<section class="panel glass"><h2>Kills</h2>' +
-    '<p class="lead">Dashboard-Spalte Kills (WoW-Δ) plus Kalenderwochen aus dem Kills-Tab.</p>' +
-    (block
-      ? `<h3>Kills-Sheet · ${esc(block.columns.join(", "))}</h3>` + matrixTable(block)
-      : "") +
+    `<p class="lead">${esc(lead)}</p>` +
     memberTable(cols, rows) +
     "</section>";
 }
@@ -1178,19 +2494,31 @@ function renderDonations(el) {
     { key: "donations", label: "Spende", class: "num" },
     { key: "activity", label: "Activity", class: "num" },
   ];
-  const rows = sortedMembers((a, b) => donationMetric(b) - donationMetric(a)).map((m) => ({
-    _inactive: !m.active,
-    role: esc(m.role),
-    name: `<span class="name">${esc(m.name)}</span>`,
-    donations: fmtNum(donationMetric(m)),
-    activity: esc(m.activity_display || fmtPct(m.activity)),
-  }));
+  const rows = sortedMembers((a, b) => donationMetric(b) - donationMetric(a), "donations").map(
+    (m) => ({
+      _inactive: !m.active,
+      role: esc(m.role),
+      name: `<span class="name">${esc(m.name)}</span>`,
+      donations: fmtNum(donationMetric(m)),
+      activity: esc(m.activity_display || fmtPct(m.activity)),
+      _sort: {
+        role: m.role || "",
+        name: normalizeName(m.name),
+        donations: donationMetric(m),
+        activity: m.activity != null ? Number(m.activity) : null,
+      },
+    })
+  );
+  const donDate = sheetLatestDateLabel("donations");
   el.innerHTML =
     '<section class="panel glass"><h2>Donations</h2>' +
-    '<p class="lead">Allianz-Spenden nach gewähltem Zeitraum (Overview: Tag/Woche/Gesamt).</p>' +
-    (block
-      ? `<h3>Donations-Sheet · recent</h3>` + matrixTable(block)
-      : "") +
+    `<p class="lead">${
+      donDate
+        ? esc(`Erfasst bis ${donDate} · weitere Tage folgen · Header sortieren`)
+        : "Noch keine Spenden-Spalten · Header sortieren"
+    }</p>` +
+    (block ? matrixTable(block, { view: "donations" }) : "") +
+    "<h3>Mitglieder</h3>" +
     memberTable(cols, rows) +
     "</section>";
 }
@@ -1282,8 +2610,9 @@ function renderVsBurnupChart(days) {
   );
 }
 
-function renderVsCompareDays(days) {
+function renderVsCompareDays(days, options) {
   if (!days || !days.length) return "";
+  const includeBurnup = !!(options && options.includeBurnup);
   const sorted = vsCompareDaysSorted(days);
   const cards = sorted
     .map((d) => {
@@ -1298,7 +2627,6 @@ function renderVsCompareDays(days) {
         `<div><dt>DawN</dt><dd>${fmtPts(d.dawn)}</dd></div>` +
         `<div><dt>Gegner</dt><dd>${fmtPts(d.opponent)}</dd></div>` +
         `<div><dt>Delta</dt><dd class="num">${fmtPts(d.delta)}</dd></div>` +
-        `<div><dt>Unnötig</dt><dd class="num">${fmtPts(d.unnecessary)}</dd></div>` +
         "</dl></article>"
       );
     })
@@ -1307,71 +2635,83 @@ function renderVsCompareDays(days) {
     '<div class="vs-compare-block">' +
     "<h3>VS-Vergleich · Tage</h3>" +
     `<div class="vs-day-cards">${cards}</div>` +
-    renderVsBurnupChart(sorted) +
+    (includeBurnup ? renderVsBurnupChart(sorted) : "") +
     "</div>"
   );
 }
 
 function renderVsMetaSummary() {
   const meta = DATA.meta || {};
-  const mode = String(meta.VSWeekMode || "push").toLowerCase();
-  const pairs = [
-    ["Letzter VS-Tag", meta.VSLastDate],
-    ["Mindestpunkte heute", meta.VSMinToday],
-    ["Wochenmodus", meta.VSWeekMode ? String(meta.VSWeekMode).toUpperCase() : ""],
-  ];
-  if (mode === "push") {
-    pairs.push(["Push-Minimum", meta.VSWeekMin || formatPointsDe(VS_DAILY_MIN)]);
-  } else {
-    pairs.push(["Save-Minimum", meta.VSWeekMin || formatPointsDe(VS_SAVE_MIN)]);
-  }
-  const visible = pairs.filter(([, v]) => v != null && String(v).trim());
-  if (!visible.length) return "";
+  // Only date chip — mode/min already in Wochenquote lead. No Activity/Season noise.
+  const last = meta.VSLastDate;
+  if (last == null || !String(last).trim()) return "";
   return (
     '<div class="meta-grid">' +
-    visible
-      .map(
-        ([k, v]) =>
-          `<div class="meta-chip"><span class="k">${esc(k)}</span><span class="v">${esc(String(v))}</span></div>`
-      )
-      .join("") +
+    `<div class="meta-chip"><span class="k">Letzter VS-Tag</span><span class="v">${esc(String(last))}</span></div>` +
     "</div>"
   );
 }
 
 function renderVs(el) {
-  const vsBlock = sheetBlock("vs");
   const compare = sheetBlock("vs_compare");
   const compareDays = compare && compare.days && compare.days.length ? compare.days : null;
+  const dayLabs = vsWeekDayLabels();
   const cols = [
     { key: "role", label: "Rolle" },
     { key: "name", label: "Name" },
-    { key: "vs_pts", label: "VS Punkte", class: "num" },
-    { key: "vs", label: "VS Flag" },
-    { key: "activity", label: "Activity", class: "num" },
+    ...dayLabs.map((lab) => ({
+      key: "d_" + lab,
+      label: vsDayHeaderLabel(lab),
+      class: "num",
+    })),
+    { key: "week_sum", label: "Wochensumme", class: "num" },
+    { key: "vs", label: "VS Flag", sortType: "num" },
   ];
-  const rows = sortedMembers((a, b) => vsMetricSort(b) - vsMetricSort(a)).map((m) => ({
-    _inactive: !m.active,
-    role: esc(m.role),
-    name: `<span class="name">${esc(m.name)}</span>`,
-    vs_pts: fmtPts(vsMetric(m)),
-    vs: vsBadge(m.vs_flag),
-    activity: esc(m.activity_display || fmtPct(m.activity)),
-  }));
+  const rows = sortedMembers((a, b) => {
+    const wa = memberVsWeekSum(a, dayLabs);
+    const wb = memberVsWeekSum(b, dayLabs);
+    return (wb == null ? -1 : wb) - (wa == null ? -1 : wa);
+  }, "vs").map((m) => {
+    const weekSum = memberVsWeekSum(m, dayLabs);
+    const sort = {
+      role: m.role || "",
+      name: normalizeName(m.name),
+      week_sum: weekSum,
+      vs: vsFlagSortRank(m.vs_flag),
+    };
+    const out = {
+      _inactive: !m.active,
+      role: esc(m.role),
+      name: `<span class="name">${esc(m.name)}</span>`,
+      week_sum: fmtPts(weekSum),
+      vs: vsBadge(m.vs_flag),
+      _sort: sort,
+    };
+    for (const lab of dayLabs) {
+      const pts = memberVsDayPoints(m, lab);
+      out["d_" + lab] = fmtPts(pts);
+      sort["d_" + lab] = pts;
+    }
+    return out;
+  });
+  const vsDate = sheetLatestDateLabel("vs");
+  const dayNote = vsDate
+    ? `Bisher ${vsDate}${dayLabs.length === 1 ? " (1 Tag)" : ` · ${dayLabs.length} Tage`} · weitere folgen`
+    : "Noch keine VS-Tage";
+  // VS tab: quote + day compare (no burn-up) + day columns + Wochensumme + Flag. No Champion / Activity.
   el.innerHTML =
     '<section class="panel glass"><h2>VS</h2>' +
-    '<p class="lead">VS-Punkte und Flags — Zeitraum wie in Overview (Tag/Woche/Gesamt).</p>' +
+    `<p class="lead">${esc(vsTabLead())}</p>` +
+    `<p class="ops-stand">${esc(dayNote)}</p>` +
     renderVsMetaSummary() +
-    (compareDays ? renderVsCompareDays(compareDays) : "") +
-    (vsBlock
-      ? `<h3>VS-Sheet · ${esc((vsBlock.columns || []).join(", "))}</h3>` +
-        matrixTable(vsBlock, { maxRows: 35 })
-      : "") +
+    (compareDays ? renderVsCompareDays(compareDays, { includeBurnup: false }) : "") +
+    "<h3>Mitglieder</h3>" +
+    '<p class="sub">Tagespunkte · Wochensumme · Flag · Header sortieren · Filter oben</p>' +
     memberTable(cols, rows) +
     "</section>";
 }
 
-function renderMasterTable(block, title) {
+function renderMasterTable(block, title, view) {
   if (!block || !block.rows || !block.rows.length) return "";
   const cols = [
     { key: "role", label: "Rolle" },
@@ -1383,16 +2723,35 @@ function renderMasterTable(block, title) {
     { key: "played", label: "Played" },
     { key: "comment", label: "Comment" },
   ];
-  const rows = block.rows.map((r) => ({
-    role: esc(r.role),
-    name: `<span class="name">${esc(r.name)}</span>`,
-    thp: esc(r.thp_display || fmtNum(r.thp)),
-    team: esc(r.preferred_team || "—"),
-    slot: esc(r.preferred_slot || "—"),
-    registered: esc(r.registered_display || (r.registered === true ? "Yes" : r.registered === false ? "No" : "—")),
-    played: esc(r.played_display || (r.played === true ? "Yes" : r.played === false ? "No" : "—")),
-    comment: esc(r.comment || "—"),
-  }));
+  const allowed = filteredNameSet(view || "events");
+  const rows = block.rows
+    .filter((r) => allowed.has(normalizeName(r.name)))
+    .map((r) => {
+      const thpNum = r.thp != null && r.thp !== "" ? Number(r.thp) : null;
+      return {
+        role: esc(r.role),
+        name: `<span class="name">${esc(r.name)}</span>`,
+        thp: esc(r.thp_display || fmtNum(r.thp)),
+        team: esc(r.preferred_team || "—"),
+        slot: esc(r.preferred_slot || "—"),
+        registered: esc(
+          r.registered_display || (r.registered === true ? "Yes" : r.registered === false ? "No" : "—")
+        ),
+        played: esc(r.played_display || (r.played === true ? "Yes" : r.played === false ? "No" : "—")),
+        comment: esc(r.comment || "—"),
+        _sort: {
+          role: r.role || "",
+          name: normalizeName(r.name),
+          thp: Number.isFinite(thpNum) ? thpNum : null,
+          team: r.preferred_team || "",
+          slot: r.preferred_slot || "",
+          registered: r.registered === true ? 1 : r.registered === false ? 0 : -1,
+          played: r.played === true ? 1 : r.played === false ? 0 : -1,
+          comment: r.comment || "",
+        },
+      };
+    });
+  if (!rows.length) return "";
   return `<h3>${esc(title)}</h3>` + memberTable(cols, rows, "compact");
 }
 
@@ -1429,6 +2788,13 @@ function renderEvents(el) {
       result: esc(e.result || "—"),
       max: esc(e.max_participation || "—"),
       notes: esc(e.notes || "—"),
+      _sort: {
+        name: normalizeName(e.name),
+        level: e.level || "",
+        result: e.result || "",
+        max: e.max_participation || "",
+        notes: e.notes || "",
+      },
     }));
     catalogHtml = "<h3>Events · Katalog (Sheet links)</h3>" + memberTable(cols, rows, "compact");
   }
@@ -1441,13 +2807,30 @@ function renderEvents(el) {
       { key: "level", label: "Trial Level", class: "num" },
       { key: "damage", label: "Damage", class: "num" },
     ];
-    const rows = eventsBlock.members.map((r) => ({
-      name: `<span class="name">${esc(r.name)}</span>`,
-      difficulty: esc(r.difficulty || "—"),
-      level: esc(r.trial_level || "—"),
-      damage: esc(r.damage || "—"),
-    }));
-    trialHtml = "<h3>Generals Trial · Teilnehmer (Events-Sheet)</h3>" + memberTable(cols, rows, "compact");
+    const allowed = filteredNameSet("events");
+    const rows = eventsBlock.members
+      .filter((r) => allowed.has(normalizeName(r.name)))
+      .map((r) => {
+        const levelNum = r.trial_level != null && r.trial_level !== "" ? Number(r.trial_level) : null;
+        const dmgRaw = String(r.damage || "").replace(/[^\d.-]/g, "");
+        const dmgNum = dmgRaw ? Number(dmgRaw) : null;
+        return {
+          name: `<span class="name">${esc(r.name)}</span>`,
+          difficulty: esc(r.difficulty || "—"),
+          level: esc(r.trial_level || "—"),
+          damage: esc(r.damage || "—"),
+          _sort: {
+            name: normalizeName(r.name),
+            difficulty: r.difficulty || "",
+            level: Number.isFinite(levelNum) ? levelNum : null,
+            damage: Number.isFinite(dmgNum) ? dmgNum : null,
+          },
+        };
+      });
+    if (rows.length) {
+      trialHtml =
+        "<h3>Generals Trial · Teilnehmer (Events-Sheet)</h3>" + memberTable(cols, rows, "compact");
+    }
   }
 
   const cols = [
@@ -1460,7 +2843,10 @@ function renderEvents(el) {
     { key: "team_ds", label: "DS Team/Slot" },
     { key: "team_cs", label: "CS Team/Slot" },
   ];
-  const rows = sortedMembers((a, b) => String(a.name).localeCompare(String(b.name), "de")).map((m) => {
+  const rows = sortedMembers(
+    (a, b) => String(a.name).localeCompare(String(b.name), "de"),
+    "events"
+  ).map((m) => {
     const gt = m.generals_trial || {};
     const ds = m.ds_master || {};
     const cs = m.cs_master || {};
@@ -1475,6 +2861,16 @@ function renderEvents(el) {
       trial: esc(trialParts.length ? trialParts.join(" · ") : "—"),
       team_ds: esc([ds.preferred_team, ds.preferred_slot].filter(Boolean).join(" · ") || "—"),
       team_cs: esc([cs.preferred_team, cs.preferred_slot].filter(Boolean).join(" · ") || "—"),
+      _sort: {
+        role: m.role || "",
+        name: normalizeName(m.name),
+        events: m.events || "",
+        ds: ds.registered === true ? 1 : ds.registered === false ? 0 : -1,
+        cs: cs.registered === true ? 1 : cs.registered === false ? 0 : -1,
+        trial: gt.level || "",
+        team_ds: [ds.preferred_team, ds.preferred_slot].filter(Boolean).join(" "),
+        team_cs: [cs.preferred_team, cs.preferred_slot].filter(Boolean).join(" "),
+      },
     };
   });
 
@@ -1484,47 +2880,87 @@ function renderEvents(el) {
     (chips ? `<div class="meta-grid">${chips}</div>` : "") +
     catalogHtml +
     trialHtml +
-    renderMasterTable(dsBlock, "DS - Master") +
-    renderMasterTable(csBlock, "CS - Master") +
+    renderMasterTable(dsBlock, "DS - Master", "events") +
+    renderMasterTable(csBlock, "CS - Master", "events") +
     "<h3>Mitglieder · zusammengeführt</h3>" +
     memberTable(cols, rows) +
     "</section>";
 }
 
+function memberSeasonCat(m, key) {
+  const cats = m && m.season_cats;
+  if (!cats || typeof cats !== "object") return null;
+  return cats[key] || null;
+}
+
+function memberSeasonPts(m, key) {
+  const cat = memberSeasonCat(m, key);
+  if (!cat || cat.pts == null) return null;
+  const n = Number(cat.pts);
+  return Number.isFinite(n) ? n : null;
+}
+
+function seasonCatCell(m, key) {
+  const pts = memberSeasonPts(m, key);
+  if (pts != null) return fmtPts(pts);
+  const cat = memberSeasonCat(m, key);
+  if (cat && cat.pct != null) return fmtPct(cat.pct);
+  return "—";
+}
+
+function seasonDataReady() {
+  const members = DATA.members || [];
+  return members.some((m) =>
+    SEASON_CATS.some((c) => memberSeasonPts(m, c.key) != null)
+  );
+}
+
 function renderSeason(el) {
   const leg = DATA.legend || {};
-  const seasonLegend = [
-    "Season Mutual Assistance",
-    "Season Clean Up",
-    "Season Conquest",
-    "Season Defeat",
-  ]
-    .filter((k) => leg[k])
-    .map(
-      (k) =>
-        `<div class="meta-chip"><span class="k">${esc(k)}</span><span class="v">${esc(leg[k])}</span></div>`
-    )
+  const seasonLegend = SEASON_CATS.map((c) => {
+    const weight = leg[c.legend];
+    if (!weight) return "";
+    return `<div class="meta-chip"><span class="k">${esc(c.label)}</span><span class="v">${esc(weight)}</span></div>`;
+  })
+    .filter(Boolean)
     .join("");
+  const hasPts = seasonDataReady();
   const cols = [
     { key: "role", label: "Rolle" },
     { key: "name", label: "Name" },
-    { key: "season", label: "Season Activity", class: "num" },
-    { key: "ds", label: "DS" },
-    { key: "cs", label: "CS" },
-    { key: "events", label: "Events" },
+    ...SEASON_CATS.map((c) => ({ key: "s_" + c.key, label: c.label, class: "num" })),
+    { key: "season", label: "Season %", class: "num" },
   ];
-  const rows = sortedMembers((a, b) => (b.season_activity ?? 0) - (a.season_activity ?? 0)).map((m) => ({
-    _inactive: !m.active,
-    role: esc(m.role),
-    name: `<span class="name">${esc(m.name)}</span>`,
-    season: esc(m.season_display || fmtPct(m.season_activity)),
-    ds: regPlayedCell(m.ds_master) || (m.ds === true ? "Yes" : m.ds === false ? "No" : "—"),
-    cs: regPlayedCell(m.cs_master) || (m.cs === true ? "Yes" : m.cs === false ? "No" : "—"),
-    events: esc(m.events || "—"),
-  }));
+  const rows = sortedMembers(
+    (a, b) => (b.season_activity ?? 0) - (a.season_activity ?? 0),
+    "season"
+  ).map((m) => {
+    const sort = {
+      role: m.role || "",
+      name: normalizeName(m.name),
+      season: m.season_activity != null ? Number(m.season_activity) : null,
+    };
+    const out = {
+      _inactive: !m.active,
+      role: esc(m.role),
+      name: `<span class="name">${esc(m.name)}</span>`,
+      season: esc(m.season_display || fmtPct(m.season_activity)),
+      _sort: sort,
+    };
+    for (const c of SEASON_CATS) {
+      out["s_" + c.key] = seasonCatCell(m, c.key);
+      sort["s_" + c.key] = memberSeasonPts(m, c.key);
+    }
+    return out;
+  });
+  // Season tab: four Sheet categories + Season Activity only. No CS/DS/Events/Activity.
   el.innerHTML =
     '<section class="panel glass"><h2>Season</h2>' +
-    '<p class="lead">Aggregierte Season Activity und Legend-Gewichte aus dem Dashboard.</p>' +
+    `<p class="lead">${
+      hasPts
+        ? "Assistance · Clean Up · Conquest · Defeat · Season %"
+        : "Saison noch ohne Beiträge — Tabelle bereit, Spalten füllen sich mit den Sheet-Tabs"
+    }</p>` +
     (seasonLegend ? `<div class="meta-grid">${seasonLegend}</div>` : "") +
     memberTable(cols, rows) +
     "</section>";
@@ -1538,23 +2974,70 @@ function renderActivity(el) {
     { key: "kills", label: "Kills", class: "num" },
     { key: "donations", label: "Spende", class: "num" },
     { key: "season", label: "Season", class: "num" },
-    { key: "vs", label: "VS" },
+    { key: "vs", label: "VS", sortType: "num" },
   ];
-  const rows = sortedMembers((a, b) => (b.activity ?? 0) - (a.activity ?? 0)).map((m) => ({
-    _inactive: !m.active,
-    role: esc(m.role),
-    name: `<span class="name">${esc(m.name)}</span>`,
-    activity: esc(m.activity_display || fmtPct(m.activity)),
-    kills: esc(m.kills || "—"),
-    donations: fmtNum(m.donations),
-    season: esc(m.season_display || fmtPct(m.season_activity)),
-    vs: vsBadge(m.vs_flag),
-  }));
+  const rows = sortedMembers((a, b) => (b.activity ?? 0) - (a.activity ?? 0), "activity").map(
+    (m) => ({
+      _inactive: !m.active,
+      role: esc(m.role),
+      name: `<span class="name">${esc(m.name)}</span>`,
+      activity: esc(m.activity_display || fmtPct(m.activity)),
+      kills: esc(m.kills || "—"),
+      donations: fmtNum(m.donations),
+      season: esc(m.season_display || fmtPct(m.season_activity)),
+      vs: vsBadge(m.vs_flag),
+      _sort: {
+        role: m.role || "",
+        name: normalizeName(m.name),
+        activity: m.activity != null ? Number(m.activity) : null,
+        kills: m.kills_abs != null ? Number(m.kills_abs) : null,
+        donations: m.donations != null ? Number(m.donations) : null,
+        season: m.season_activity != null ? Number(m.season_activity) : null,
+        vs: vsFlagSortRank(m.vs_flag),
+      },
+    })
+  );
   el.innerHTML =
     '<section class="panel glass"><h2>Activity Score</h2>' +
     '<p class="lead">Gewichteter Score aus dem Dashboard-Sheet (Kills, Spende, Season, VS + R4/R5-Bonus).</p>' +
+    '<p class="sub">Header anklicken zum Sortieren · Filter oben</p>' +
     memberTable(cols, rows) +
     "</section>";
+}
+
+function normalizeChampionDraft(raw) {
+  if (!raw || typeof raw !== "object") return { type: "max_score" };
+  const type = String(raw.type || "").toLowerCase();
+  if (type === "day_min") {
+    const dayMin = Number(raw.day_min);
+    return {
+      type: "day_min",
+      day_min: Number.isFinite(dayMin) && dayMin > 0 ? dayMin : VS_SAVE_MIN,
+    };
+  }
+  if (type === "save_exact_and_closest") {
+    const dayTarget = Number(raw.day_target);
+    const days = Array.isArray(raw.week_days) && raw.week_days.length
+      ? raw.week_days.map((d) => String(d).toLowerCase())
+      : ["mon", "tue", "wed", "thu"];
+    return {
+      type: "save_exact_and_closest",
+      day_target: Number.isFinite(dayTarget) && dayTarget > 0 ? dayTarget : VS_SAVE_MIN,
+      week_days: days,
+      week_agg: String(raw.week_agg || "closest_sum").toLowerCase(),
+    };
+  }
+  if (type === "manual") {
+    return {
+      type: "manual",
+      title: String(raw.title || "").trim(),
+      winners: Array.isArray(raw.winners)
+        ? raw.winners.map((n) => String(n ?? "").trim()).filter(Boolean)
+        : [],
+      note: String(raw.note || "").trim(),
+    };
+  }
+  return { type: "max_score" };
 }
 
 function configDraftForWeek(cfg, year, week) {
@@ -1571,7 +3054,8 @@ function configDraftForWeek(cfg, year, week) {
     if (mode !== "push" && mode !== "save") mode = "push";
   }
   const elevatedMin = entry ? pushElevatedMinFromEntry(entry) : null;
-  return { year, week, mode, elevatedMin };
+  const champion = normalizeChampionDraft(entry && entry.champion);
+  return { year, week, mode, elevatedMin, champion };
 }
 
 function applyVsWeekToDashboard(cfg) {
@@ -1590,7 +3074,7 @@ function applyVsWeekToDashboard(cfg) {
     const effective = draft.elevatedMin || VS_DAILY_MIN;
     meta.VSWeekMin = formatPointsDe(effective);
   } else {
-    meta.VSWeekMin = formatPointsDe(VS_SAVE_MIN);
+    meta.VSWeekMin = `MO–DO ${formatPointsDe(VS_SAVE_MIN)} · FR–SA OFFEN`;
   }
   DATA.meta = meta;
 }
@@ -1603,10 +3087,76 @@ function syncConfigModeBlocks(el) {
   if (saveBlock) saveBlock.hidden = mode !== "save";
 }
 
+function syncConfigChampionBlocks(el) {
+  const type = el.querySelector("#cfgChampType").value;
+  for (const block of el.querySelectorAll("[data-champ-type]")) {
+    block.hidden = block.getAttribute("data-champ-type") !== type;
+  }
+}
+
+function collectChampionFromForm(el) {
+  const type = el.querySelector("#cfgChampType").value;
+  if (type === "day_min") {
+    const dayMin = parsePointsInput(el.querySelector("#cfgChampDayMin").value);
+    if (!dayMin) throw new Error("Champion: Tagesminimum erforderlich");
+    return { type: "day_min", day_min: dayMin };
+  }
+  if (type === "save_exact_and_closest") {
+    const dayTarget =
+      parsePointsInput(el.querySelector("#cfgChampDayTarget").value) || VS_SAVE_MIN;
+    const weekDays = [...el.querySelectorAll('input[name="cfgChampWeekDay"]:checked')].map(
+      (cb) => cb.value
+    );
+    return {
+      type: "save_exact_and_closest",
+      day_target: dayTarget,
+      week_days: weekDays.length ? weekDays : ["mon", "tue", "wed", "thu"],
+      week_agg: "closest_sum",
+    };
+  }
+  if (type === "manual") {
+    const title = el.querySelector("#cfgChampTitle").value.trim();
+    const winners = el
+      .querySelector("#cfgChampWinners")
+      .value.split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const note = el.querySelector("#cfgChampNote").value.trim();
+    if (!title) throw new Error("Champion: Titel erforderlich (z. B. Bestes Outfit)");
+    if (!winners.length) throw new Error("Champion: mindestens einen Gewinner eintragen");
+    const out = { type: "manual", title, winners };
+    if (note) out.note = note;
+    return out;
+  }
+  return { type: "max_score" };
+}
+
 function bindConfigForm(el, draft) {
   el.querySelector("#cfgMode").value = draft.mode;
   syncConfigModeBlocks(el);
   el.querySelector("#cfgMode").addEventListener("change", () => syncConfigModeBlocks(el));
+
+  const champ = draft.champion || { type: "max_score" };
+  el.querySelector("#cfgChampType").value = champ.type || "max_score";
+  syncConfigChampionBlocks(el);
+  el.querySelector("#cfgChampType").addEventListener("change", () => syncConfigChampionBlocks(el));
+
+  if (champ.type === "day_min") {
+    el.querySelector("#cfgChampDayMin").value = formatPointsInputValue(champ.day_min) || String(champ.day_min || "");
+  }
+  if (champ.type === "save_exact_and_closest") {
+    el.querySelector("#cfgChampDayTarget").value =
+      formatPointsInputValue(champ.day_target) || String(champ.day_target || VS_SAVE_MIN);
+    const selected = new Set(champ.week_days || ["mon", "tue", "wed", "thu"]);
+    el.querySelectorAll('input[name="cfgChampWeekDay"]').forEach((cb) => {
+      cb.checked = selected.has(cb.value);
+    });
+  }
+  if (champ.type === "manual") {
+    el.querySelector("#cfgChampTitle").value = champ.title || "";
+    el.querySelector("#cfgChampWinners").value = (champ.winners || []).join("\n");
+    el.querySelector("#cfgChampNote").value = champ.note || "";
+  }
 
   const statusEl = el.querySelector("#cfgStatus");
   const setStatus = (msg, isError) => {
@@ -1624,12 +3174,14 @@ function bindConfigForm(el, draft) {
     btn.disabled = true;
     setStatus("Speichern…");
     try {
+      const champion = collectChampionFromForm(el);
       const json = await postImportantLinksConfig({
         kind: "vs-week",
         year: draft.year,
         week: draft.week,
         mode,
         max: maxRaw,
+        champion,
       });
       importantLinksConfig = json.data.config;
       applyVsWeekToDashboard(importantLinksConfig);
@@ -1650,6 +3202,16 @@ function bindConfigForm(el, draft) {
 
 function renderConfigForm(el, cfg, draft, loadError) {
   const weekLabel = `${draft.year}-KW${String(draft.week).padStart(2, "0")}`;
+  const champ = draft.champion || { type: "max_score" };
+  const dayChecks = ["mon", "tue", "wed", "thu", "fri", "sat"]
+    .map((d) => {
+      const checked = (champ.week_days || ["mon", "tue", "wed", "thu"]).includes(d) ? " checked" : "";
+      return (
+        `<label class="cfg-day-check"><input type="checkbox" name="cfgChampWeekDay" value="${d}"${checked}>` +
+        `${CHAMPION_DAY_LABEL_DE[d]}</label>`
+      );
+    })
+    .join("");
   el.innerHTML =
     '<section class="panel glass"><h2>VS-Woche</h2>' +
     (loadError
@@ -1666,8 +3228,45 @@ function renderConfigForm(el, cfg, draft, loadError) {
       formatPointsInputValue(draft.elevatedMin)
     )}"></div></div>` +
     '<div id="cfgSaveBlock" hidden>' +
-    '<p class="config-hint">Minimum fest: <strong>7,2 Mio</strong> Punkte (Mo–Sa).</p>' +
+    '<p class="config-hint">Mo–Do: <strong>7,2 Mio</strong> · Fr–Sa: <strong>offen</strong> (kein under/over).</p>' +
     "</div>" +
+    '<fieldset class="cfg-champ-fieldset">' +
+    "<legend>Champion</legend>" +
+    '<p class="config-hint">Punkte-Regeln oder manuell (z. B. Bestes Outfit).</p>' +
+    "<div><label for=\"cfgChampType\">Typ</label>" +
+    '<select id="cfgChampType" name="champType">' +
+    '<option value="max_score">Höchste Punkte (max_score)</option>' +
+    '<option value="day_min">Tagesminimum (day_min)</option>' +
+    '<option value="save_exact_and_closest">Exact + nächste Summe</option>' +
+    '<option value="manual">Manuell (Outfit / Custom)</option>' +
+    "</select></div>" +
+    '<div data-champ-type="day_min" hidden>' +
+    "<div><label for=\"cfgChampDayMin\">Tagesminimum</label>" +
+    `<input id="cfgChampDayMin" type="text" inputmode="numeric" placeholder="z. B. 7.2M" value="${esc(
+      formatPointsInputValue(champ.day_min)
+    )}"></div></div>` +
+    '<div data-champ-type="save_exact_and_closest" hidden>' +
+    "<div><label for=\"cfgChampDayTarget\">Tagesziel (Exact)</label>" +
+    `<input id="cfgChampDayTarget" type="text" inputmode="numeric" placeholder="7200000" value="${esc(
+      formatPointsInputValue(champ.day_target) || "7.2M"
+    )}"></div>` +
+    '<p class="config-hint">Wochentage für Summe (closest_sum):</p>' +
+    `<div class="cfg-day-row">${dayChecks}</div>` +
+    "</div>" +
+    '<div data-champ-type="manual" hidden>' +
+    "<div><label for=\"cfgChampTitle\">Titel</label>" +
+    `<input id="cfgChampTitle" type="text" placeholder="z. B. Bestes Outfit" value="${esc(
+      champ.title || ""
+    )}"></div>` +
+    "<div><label for=\"cfgChampWinners\">Gewinner (ein Name pro Zeile)</label>" +
+    `<textarea id="cfgChampWinners" rows="4" placeholder="Name1&#10;Name2">${esc(
+      (champ.winners || []).join("\n")
+    )}</textarea></div>` +
+    "<div><label for=\"cfgChampNote\">Notiz (optional)</label>" +
+    `<input id="cfgChampNote" type="text" placeholder="optional" value="${esc(
+      champ.note || ""
+    )}"></div></div>` +
+    "</fieldset>" +
     '<div class="btn-row">' +
     '<button type="submit" class="btn" id="cfgSave">Speichern</button>' +
     "</div>" +
@@ -1773,6 +3372,7 @@ function initRouter() {
       t.setAttribute("aria-selected", String(t.dataset.view === view));
     });
     syncFilterVisibility(view);
+    renderFilterBar();
     try {
       if (routed && prev !== view) {
         history.replaceState({ y: window.scrollY }, "", urlForView(prev));

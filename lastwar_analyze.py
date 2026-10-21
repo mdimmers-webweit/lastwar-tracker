@@ -46,13 +46,35 @@ def _export_and_deploy_dashboard() -> None:
     log("Dashboard Deploy ✓")
 
 
+def _verify_roster_completeness() -> int:
+    """OCR names vs Base Active; pass/fail on missing names only (no headcount target)."""
+    script = Path(__file__).resolve().parent / "scripts" / "verify_roster_completeness.py"
+    if not script.is_file():
+        log(f"Roster-Check fehlt: {script}")
+        return 1
+    log("=== Analyze: Roster Completeness ===")
+    result = subprocess.run(
+        [sys.executable, str(script)],
+        cwd=str(script.parent.parent),
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    for stream in (result.stdout, result.stderr):
+        if not stream:
+            continue
+        for line in stream.strip().splitlines():
+            log(line)
+    return result.returncode
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description="Last War Analyze")
     p.add_argument(
         "--mode",
         choices=[
             "members", "kills", "donations", "vs", "season",
-            "thp", "ocr-issues", "sync-corrections", "all",
+            "thp", "ocr-issues", "sync-corrections", "roster", "all",
         ],
         default="all",
     )
@@ -112,6 +134,15 @@ def main() -> int:
             from src.analyze.ocr_tools import sync_corrections_from_sheet
             log("=== Sync: Name Corrections ===")
             sync_corrections_from_sheet()
+
+        if args.mode == "roster":
+            return _verify_roster_completeness()
+
+        # After members / name-bearing OCR rebuilds: completeness before "done".
+        if args.mode in ("members", "donations", "vs", "kills", "all"):
+            rc = _verify_roster_completeness()
+            if rc != 0:
+                return rc
 
         # Nacht-Analyze (all): Deploy kommt über Maintain (~05:40).
         # Einzelmodi außer thp: kein Deploy (Maintain/THP decken ab).

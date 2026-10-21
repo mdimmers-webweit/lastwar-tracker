@@ -350,7 +350,10 @@ def rebuild_vs_sheet() -> None:
         log(f"VS threshold: config fetch failed ({exc}), using 7.2M for all")
         weeks = {}
 
-    legend_cfg = {"vs_min_daily": VS_DAILY_MIN, "vs_min_save": VS_SAVE_MIN}
+    legend_cfg = {
+        "vs_min_daily": VS_DAILY_MIN,
+        "vs_min_save": VS_SAVE_MIN,
+    }
     day_thresholds: dict[str, int] = {}
     for d_str in dates:
         day = date.fromisoformat(d_str)

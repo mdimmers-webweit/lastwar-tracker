@@ -699,13 +699,17 @@ def ensure_ds_master_latest_thp() -> None:
         return
     _col_idx, col, week = info
     name_keys = sheet_name_match_key_expr("THP!$B$2:$B$500")
-    row_keys = sheet_name_match_key_expr("A2:A")
+    row_key = sheet_name_match_key_expr("n")
+    # BYROW: scalar MATCH per name (ARRAYFORMULA+MATCH on A2:A only returns row 1).
     formula = (
-        f'=ARRAYFORMULA(IF(A2:A="";"";'
+        f'=BYROW(A2:A;LAMBDA(n;IF(n="";"";'
         f"IFNA(INDEX(THP!${col}$2:${col}$500;"
-        f"MATCH({row_keys};ARRAYFORMULA({name_keys});0));\"\")))"
+        f"MATCH({row_key};ARRAYFORMULA({name_keys});0));\"\"))))"
     )
     ws = get_spreadsheet().worksheet("DS - Master")
+    # Spill blockers in C3+ cause #REF! on C2; wipe column before re-applying.
+    ws.batch_clear(["C2:C500"])
+    time.sleep(0.5)
     ws.update(
         values=[["THP"], [formula]],
         range_name="C1:C2",

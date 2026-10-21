@@ -43,6 +43,8 @@ def _normalize_existing(item: dict) -> dict:
     out: dict = {"year": y, "week": w, "mode": mode}
     if "max" in item and item.get("max") not in (None, ""):
         out["max"] = int(item["max"])
+    if isinstance(item.get("champion"), dict):
+        out["champion"] = dict(item["champion"])
     return out
 
 
@@ -56,7 +58,11 @@ def _upsert(weeks: list[dict], entry: dict) -> list[dict]:
         except (KeyError, TypeError, ValueError):
             continue
         if (y, w) == (year, week):
-            out.append(dict(entry))
+            merged = dict(entry)
+            # Keep existing champion unless the new entry sets one.
+            if "champion" not in merged and isinstance(item.get("champion"), dict):
+                merged["champion"] = dict(item["champion"])
+            out.append(merged)
             replaced = True
         else:
             out.append(_normalize_existing(item))
@@ -73,7 +79,7 @@ def main() -> int:
         "--max",
         type=int,
         default=None,
-        help="Push only: optional elevated min (>7.2M). Save always uses 7.2M.",
+        help="Push only: optional elevated min (>7.2M). Save ignores --max (Mo–Do 7.2M / Fr–Sa open).",
     )
     parser.add_argument("--year", type=int, default=None)
     parser.add_argument("--week", type=int, default=None, help="ISO week number")
@@ -92,7 +98,7 @@ def main() -> int:
     year = args.year if args.year is not None else iso.year
     week = args.week if args.week is not None else iso.week
     if args.mode == "save" and args.max is not None:
-        print("Save ignores --max (fixed 7.2M)", file=sys.stderr)
+        print("Save ignores --max (Mo–Do 7.2M / Fr–Sa open)", file=sys.stderr)
     max_points = args.max if args.max is not None else 0
     if args.mode == "push" and max_points and max_points <= 7_200_000:
         print("Push --max must be above 7.2M or omitted", file=sys.stderr)

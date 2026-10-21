@@ -10,7 +10,7 @@ Modi:
   --mode donations   Nur Spende
   --mode vs          Nur VS (Mo–Sa)
   --mode season      Nur Saisonbeiträge
-  --mode pre-dawn    VS + Donations in einer Session (Cron 02:55)
+  --mode pre-dawn    VS + Donations in einer Session (manuell; Cron nutzt Pipelines)
   --mode all         Kills + Donations + VS + Saisonbeiträge (Standard)
 """
 

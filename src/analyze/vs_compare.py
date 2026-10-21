@@ -21,7 +21,8 @@ Opp-Cleaning (evidenzbasiert / tight, kein Top-N-Cap):
   3. Same-Points-Ghosts nur bei Junk-Twin / Namens-Ähnlichkeit /
      alleinigem Nicht-Rundungs-Paar (OCR-Doppel der gleichen Zeile)
   4. Fuzzy-/Containment-Merge (höherer Score bleibt)
-  5. Wenn unique > Allianz-Max → unclean (kein Win/Loss), nie still kappen
+  5. Kein Cap / kein Unclean nur wegen Kopfzahl — >100 unique ist möglich;
+     Win/Loss immer aus den bereinigten Summen
 """
 
 from __future__ import annotations
@@ -59,9 +60,9 @@ from src.analyze.base import (
 VS_COMPARE_TAB = "VS Compare"
 VS_OPP_TAB = "VS Opponent"
 
-# Last War alliance roster hard cap. After cleanup, unique members above this
-# flag the day unclean — never silently drop scores to invent Gap.
-ALLIANCE_MAX_MEMBERS = 100
+# Nur Hinweis im Log, wenn nach Cleanup ungewöhnlich viele Unique-Namen bleiben.
+# Kein Unclean / kein Cap — Allianzen können >100 haben; Win/Loss aus Summen.
+ALLIANCE_SIZE_HINT = 100
 FUZZY_OPP_MERGE_RATIO = 0.85
 FUZZY_OPP_CONTAINMENT_MIN = 6
 SAME_POINTS_NAME_RATIO = 0.72
@@ -165,7 +166,7 @@ def _clean_opponent_day(
       3. Same points + (junk twin / similar name / sole non-round pair)
       4. Fuzzy/containment name merge keeping higher score
 
-    If unique count still exceeds alliance max → unclean (no Win/Loss).
+    Returns cleaned map, removed log lines, and unclean=False (Kopfzahl-Cap entfällt).
     """
     cleaned = dict(opp)
     removed: list[str] = []
@@ -262,20 +263,19 @@ def _clean_opponent_day(
                 del cleaned[k1]
                 break
 
-    unclean = len(cleaned) > ALLIANCE_MAX_MEMBERS
     if removed:
         log(
             f"VS Opp {label}: removed {len(removed)} OCR ghosts/dupes → "
-            f"{len(cleaned)} unique (max {ALLIANCE_MAX_MEMBERS})"
+            f"{len(cleaned)} unique"
         )
         for line in removed:
             log(f"  drop {line}")
-    if unclean:
+    if len(cleaned) > ALLIANCE_SIZE_HINT:
         log(
-            f"WARNUNG VS Opp {label}: {len(cleaned)} unique > "
-            f"alliance max {ALLIANCE_MAX_MEMBERS} — day flagged unclean"
+            f"VS Opp {label}: {len(cleaned)} unique (Hinweis >{ALLIANCE_SIZE_HINT}, "
+            f"kein Unclean — Win/Loss aus Summen)"
         )
-    return cleaned, removed, unclean
+    return cleaned, removed, False
 
 
 def _daily_min(day: date, weeks: dict) -> int:
@@ -283,9 +283,11 @@ def _daily_min(day: date, weeks: dict) -> int:
         return 0
     iso = day.isocalendar()
     mode = weeks.get((iso.year, iso.week), {}).get("mode", "push")
-    if day.weekday() >= 4 or mode == "push":
-        return VS_DAILY_MIN
-    return VS_SAVE_MIN
+    if mode == "save":
+        if day.weekday() >= 4:
+            return 0
+        return VS_SAVE_MIN
+    return VS_DAILY_MIN
 
 
 def _allocate_unnecessary(
@@ -334,33 +336,24 @@ def rebuild_vs_compare_sheet() -> None:
 
     dawn_by_day: dict[str, dict[str, int]] = {}
     opp_by_day: dict[str, dict[str, tuple[str, int]]] = {}
-    unclean_days: set[str] = set()
     for d in dates:
         own_d, _own_unmatched = _split_dawn_opp(own_raw.get(d, {}), member_keys)
         mix_d, mix_opp = _split_dawn_opp(opp_raw.get(d, {}), member_keys)
         dawn = dict(own_d)
         for k, v in mix_d.items():
             dawn[k] = max(dawn.get(k, 0), v)
-        if len(dawn) > ALLIANCE_MAX_MEMBERS:
+        if len(dawn) > ALLIANCE_SIZE_HINT:
             log(
-                f"WARNUNG VS DawN {d}: {len(dawn)} unique members > "
-                f"alliance max {ALLIANCE_MAX_MEMBERS} — day flagged unclean"
+                f"VS DawN {d}: {len(dawn)} unique (Hinweis >{ALLIANCE_SIZE_HINT}, "
+                f"kein Unclean)"
             )
-            unclean_days.add(d)
-        cleaned_opp, _removed, opp_unclean = _clean_opponent_day(mix_opp, dawn, d)
-        if opp_unclean or len(cleaned_opp) > ALLIANCE_MAX_MEMBERS:
-            log(
-                f"WARNUNG VS Opp {d}: {len(cleaned_opp)} after clean "
-                f"> {ALLIANCE_MAX_MEMBERS} — day flagged unclean"
-            )
-            unclean_days.add(d)
+        cleaned_opp, _removed, _opp_unclean = _clean_opponent_day(mix_opp, dawn, d)
         dawn_by_day[d] = dawn
         opp_by_day[d] = cleaned_opp
 
     _write_opponent_sheet(week_dates, opp_by_day)
     _write_compare_sheet(
         week_dates, dawn_by_day, opp_by_day, member_keys, active, weeks,
-        unclean_days,
     )
 
 
@@ -407,18 +400,14 @@ def _write_compare_sheet(
     member_keys: dict[str, str],
     active: set[str],
     weeks: dict,
-    unclean_days: set[str] | None = None,
 ) -> None:
-    unclean_days = unclean_days or set()
     dates_asc = list(week_dates)
     legend = [
         ["VS Compare", ""],
         ["Necessary", "Points that were needed to beat the opponent (Opponent + 1, capped at DawN)"],
         ["Unnecessary", "Points above the opponent — overkill that did not change the result"],
         ["Shortfall", "Points still needed when DawN lost the day"],
-        ["Needed more", "Player below the daily min (Save 3.6M / Push 7.2M)"],
-        ["Unclean", f"Unique members still > {ALLIANCE_MAX_MEMBERS} after OCR cleanup "
-         "— counts shown, no Win/Loss"],
+        ["Needed more", "Player below the daily min (Save Mo–Do 7.2M / Push 7.2M)"],
         [],
         ["Date", "DawN", "Opponent", "Delta", "Result", "Necessary", "Unnecessary", "Shortfall",
          "DawN #", "Opp #"],
@@ -433,15 +422,9 @@ def _write_compare_sheet(
         dawn_n = len(dawn_scores)
         opp_n = len(opp_scores)
         has_opp = bool(opp_scores)
-        unclean = d in unclean_days
         delta = dawn_sum - opp_sum if has_opp else ""
         if not has_opp:
             result = "No opponent data"
-            necessary = ""
-            unnecessary = ""
-            shortfall = ""
-        elif unclean:
-            result = f"Unclean (>{ALLIANCE_MAX_MEMBERS} members)"
             necessary = ""
             unnecessary = ""
             shortfall = ""
@@ -462,10 +445,7 @@ def _write_compare_sheet(
             shortfall = 0
         day = date.fromisoformat(d)
         dmin = _daily_min(day, weeks)
-        if (
-            has_opp and not unclean
-            and isinstance(unnecessary, int) and unnecessary > 0
-        ):
+        if has_opp and isinstance(unnecessary, int) and unnecessary > 0:
             player_unnec[d] = _allocate_unnecessary(dawn_scores, unnecessary, dmin)
         day_rows.append([
             d, dawn_sum, opp_sum if has_opp else "",
