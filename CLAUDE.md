@@ -10,11 +10,11 @@ Immer aus dem Projekt-Root `~/lastwar` arbeiten (nicht aus `src/`).
 
 ```bash
 # Capture
-python3 lastwar_capture.py --mode all|kills|donations|vs|season|pre-dawn [--debug] [--dry-run]
+python3 lastwar_capture.py --mode all|kills|donations|vs|season|presence|pre-dawn [--debug] [--dry-run]
 python3 lastwar_capture.py --test-notify
 
 # Analyze
-python3 lastwar_analyze.py --mode all|members|kills|donations|vs|season|ocr-issues|sync-corrections
+python3 lastwar_analyze.py --mode all|members|kills|donations|vs|season|presence|thp|ocr-issues|sync-corrections
 ```
 
 Abhängigkeiten: `pillow gspread google-auth anthropic pytesseract`, plus `adb` und `tesseract-ocr`.
@@ -25,9 +25,12 @@ Abhängigkeiten: `pillow gspread google-auth anthropic pytesseract`, plus `adb` 
 - `lastwar_analyze.py` → `src/analyze/*` — OCR → `results/*.result.json` → Sheet-Tabs
 - `src/notify.py` — Mail/Telegram-Alerts bei ADB-/Capture-Fehlern
 - `scripts/adb_ensure.py` — ADB-Healthcheck
+- `dawn-dashboard/` — Ops-UI (Overview, Präsenz, Champion/Unter-Quote); Deploy via `scripts/deploy_dawn_dashboard.sh` → Important-Links Pages
 
-Workflows: **Kills** (`staerke_kills`), **Donations** (`staerke_spende`), **VS** (`vs_rang`, Mo–Sa), **Saisonbeiträge** (`season_*`, 4 Kategorien).
+Workflows: **Kills** (`staerke_kills`), **Donations** (`staerke_spende`), **VS** (`vs_rang` / `vs_opp`), **Saisonbeiträge** (`season_*`), **Presence** (Last-Online + Allianzgeschenk).
 Mitgliederliste **`DawN - Base`** wird aus Kills fortgeschrieben (Active + neue Namen; nur Spalten A–C).
+
+Storybook (Workflows/Cron/Dashboard): `docs/storybook/`.
 
 ## Konventionen
 
@@ -36,7 +39,7 @@ Mitgliederliste **`DawN - Base`** wird aus Kills fortgeschrieben (Active + neue 
 - Namens-Matching: `name_key()` + Similarity; Korrekturen via Sheet *Name Corrections* / `config/name_corrections.json`
 - Sheet-Zugriff fest über `SHEET_ID` in `src/analyze/base.py` (nicht per Name öffnen)
 - Vision-Modell: `claude-haiku-4-5` nur bei unklaren lokalen OCR-Ergebnissen
-- Cron kurz **vor** Spiel-Reset für VS/Donations; Kills nach Reset; Analyze danach — Details in `README.md`
+- Cron (`scripts/crontab`): **Mo kein Capture**; Di–Sa 05:00 Morning (VS Vortag + Spende + Season/Presence soft; **Kills nur Do**; **THP Fr**); So 30 Min vor Reset (VS + Spende + Kills + Season/Presence). Details: `docs/storybook/02-cron.md`
 - **Nacht-Cron ist primär.** Tagsüber / Wettrüsten / manuelles Spielen: **kein Capture ohne explizites OK** (force-stop killt laufende Kämpfe). Bei Bedarf `LASTWAR_NO_RESTART=1` (kein force-stop/Restart, Spiel bleibt nach Capture an).
 
 ## Secrets / Runtime (nicht committen, nicht anfassen ohne Bedarf)
