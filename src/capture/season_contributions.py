@@ -250,8 +250,10 @@ def _open_season_contributions() -> bool | None:
         menu = screenshot_temp("season_alliance_menu")
         tile = find_season_tile(menu)
         if tile is None:
-            if attempt == 1 and _is_alliance_menu(menu):
-                # Menu is on screen but no season tile: real offseason.
+            if attempt == attempts and _is_alliance_menu(menu):
+                # Menu on screen twice without season tile: real offseason.
+                # (2026-12-13: a scroll that did not move the menu was misread
+                # as offseason on the first look.)
                 log("Offseason – Saisonbeiträge-Kachel nicht vorhanden, Season übersprungen")
                 _return_to_city()
                 return None

@@ -53,6 +53,11 @@ cp "$ROOT/dawn-dashboard/index.html" \
    "$ROOT/dawn-dashboard/app.js" \
    "$ROOT/dawn-dashboard/styles.css" \
    "$REPO_DIR/"
+# Season-Kartenplan (statische Seite + Bilder) als eigener Ordner.
+rm -rf "$REPO_DIR/kartenplan"
+if [[ -d "$ROOT/dawn-dashboard/kartenplan" ]]; then
+  cp -r "$ROOT/dawn-dashboard/kartenplan" "$REPO_DIR/kartenplan"
+fi
 mkdir -p "$REPO_DIR/data" "$REPO_DIR/functions/api"
 cp "$ROOT/dawn-dashboard/data/dashboard.json" \
    "$ROOT/dawn-dashboard/data/links.json" \

@@ -37,6 +37,7 @@
           <button class="tab" role="tab" id="tab-vs" aria-selected="false" aria-controls="view-vs" data-view="vs">VS</button>
           <button class="tab" role="tab" id="tab-gegner" aria-selected="false" aria-controls="view-gegner" data-view="gegner">Gegner</button>
           <button class="tab" role="tab" id="tab-season" aria-selected="false" aria-controls="view-season" data-view="season">Season</button>
+          <button class="tab" role="tab" id="tab-kartenplan" aria-selected="false" aria-controls="view-kartenplan" data-view="kartenplan">Kartenplan</button>
           <button class="tab" role="tab" id="tab-events" aria-selected="false" aria-controls="view-events" data-view="events">Events</button>
           <button class="tab" role="tab" id="tab-activity" aria-selected="false" aria-controls="view-activity" data-view="activity">Activity</button>
           <button class="tab" role="tab" id="tab-presence" aria-selected="false" aria-controls="view-presence" data-view="presence">Präsenz</button>
@@ -59,6 +60,12 @@
     <div class="view" id="view-events" role="tabpanel" aria-labelledby="tab-events" hidden></div>
     <div class="view" id="view-activity" role="tabpanel" aria-labelledby="tab-activity" hidden></div>
     <div class="view" id="view-presence" role="tabpanel" aria-labelledby="tab-presence" hidden></div>
+    <div class="view" id="view-kartenplan" role="tabpanel" aria-labelledby="tab-kartenplan" hidden>
+      <section class="panel glass">
+        <p class="lead"><a href="kartenplan/" target="_blank" rel="noopener">Kartenplan im Vollbild öffnen</a> · direkter Link zum Teilen: <code>/kartenplan/</code></p>
+        <iframe src="kartenplan/" title="Kartenplan Kriegszone 8189" loading="lazy" style="width:100%;height:85vh;border:0;border-radius:12px;background:#fff"></iframe>
+      </section>
+    </div>
     <div class="view" id="view-links" role="tabpanel" aria-labelledby="tab-links" hidden></div>
     <div class="view" id="view-config" role="tabpanel" aria-labelledby="tab-config" hidden></div>
 

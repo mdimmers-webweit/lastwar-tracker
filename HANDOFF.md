@@ -2,11 +2,12 @@
 
 ## Sitzung 13.12.2026 nachmittags (Windows-PC)
 - Season: Ränge 1–4 und weitere fehlten, weil die OCR die Rang-Medaillen als Müll vor `[DawN]` liest („Be [DawN] mandarin“) und das Spiel lange Namen kürzt („DesertSnip“). Fix in `src/analyze/season_contributions.py` (Tag samt Präfix entfernen, gekürzte Namen per eindeutigem Präfix ab 8 Zeichen). Gegenprobe an den Daten vom 12.12.: +9 bis +11 Mitglieder je Kategorie, keiner verloren. Commit 0d8f1d6.
-- Season, noch offen: Das Spiel hat in Season 5 nur noch **drei** Kategorien (Kristallgold, Eroberung, Kills), der Capture tippt vier Positionen an. Folge: `season_support` enthält Kristallgold, `season_cleanup` und `season_conquest` beide Eroberung, `season_defeat` Kills. Sheet-Tabs entsprechend falsch benannt. Umbau (3 Tabs, neue Tab-Namen, Gewichte in `SEASON_CATEGORIES`) mit dem Nutzer abstimmen.
+- Season: Umbau auf die drei Season-5-Kategorien erledigt (Crystal Gold / Conquest / Kills, Gewichte 40/30/30). Capture prüft den aktiven Tab per Orange-Erkennung; alte `season_support`-Ergebnisse zählen als Crystal Gold; Sheet-Tab `Season - Mutual Assistance` wird in `Season - Crystal Gold` umbenannt; `Season - Clean Up` wird nicht mehr beschrieben (alte Doppel-Daten, kann gelöscht werden). Live-Tap-Test noch offen (Testlauf scheiterte an nicht gescrolltem Allianzmenü, das fälschlich als Offseason galt – jetzt erst nach zwei Blicken). Auffällig: OCR-Ausreißer wie 123456338610 in Season-Ergebnissen verzerren das Maximum.
 - ADB: `scripts/adb_ensure.py --check` warnt einmal am Tag, wenn ADB nur über WLAN läuft (Status in `results/adb_wifi_only_warned.txt`), und meldet bei erreichbarem Tablet mit geschlossenem Port gezielt „WLAN-Debugging einschalten“.
 - Push vom Windows-PC geht nicht (keine GitHub-Anmeldung). Gepusht wurde über den SSH-Key des Pi aus einer Kopie in `/tmp/lwtest`, nicht aus `~/lastwar`.
 - **Sicherheit:** Der private Pi-Schlüssel `ops/ssh/lastwar_pi_ed25519` liegt im öffentlichen Repo und in dessen Historie. Muss mit dem Nutzer getauscht werden (neuer Key nicht ins Repo).
-- Kartenplan Kriegszone #8189 (Städte, Besitzer, Timer, Route) als Seite: https://claude.ai/artifact/VsBQN5qafcdZipZCNAWQ1Z. Steuerung der Karte lief über ein Hilfsskript in `/tmp/drive.py` auf dem Pi (nicht im Repo). Fire OS erlaubt kein Pinch-Zoom per ADB; Navigation über Koordinatensuche.
+- Kartenplan liegt jetzt als Tab „Kartenplan“ im Dashboard (`dawn-dashboard/kartenplan/`, deployt über `deploy_dawn_dashboard.sh`). Bankscan-Hilfsskript `/tmp/bankscan.py` (nicht im Repo): Kriegszone im Suchfenster vorher auf #8189 stellen.
+- Alter Kartenplan-Entwurf (überholt) Kriegszone #8189 (Städte, Besitzer, Timer, Route) als Seite: https://claude.ai/artifact/VsBQN5qafcdZipZCNAWQ1Z. Steuerung der Karte lief über ein Hilfsskript in `/tmp/drive.py` auf dem Pi (nicht im Repo). Fire OS erlaubt kein Pinch-Zoom per ADB; Navigation über Koordinatensuche.
 
 Für jede neue Claude-Sitzung, egal auf welchem Rechner: zuerst diese Datei und `CLAUDE.md` lesen.
 Der komplette bisherige Chat liegt nur auf dem Pi als Export in `~/lastwar/handoff/session-export-20261213.zip` (Transkript als JSONL).
@@ -60,7 +61,7 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 - SSH: eigener Key ohne Passphrase (`ops/ssh/`), alter Key vom Pi entfernt.
 
 ## Offene Punkte
-1. Season: Umbau auf die drei Season-5-Kategorien (siehe oben).
+1. Season: Tap-Positionen der drei Tabs einmal live bestätigen.
 2. USB-Verbindung über den Hub (Hardware: Hub oder Kabel Hub–Pi).
 3. Tablet nach Neustart: Meldung ist gebaut, das Einschalten von WLAN-Debugging bleibt Handarbeit.
 4. Pi-SSH-Key tauschen und aus dem öffentlichen Repo nehmen.
