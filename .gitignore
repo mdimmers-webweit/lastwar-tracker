@@ -29,3 +29,10 @@ capture.lock
 CLAUDE.local.md
 .claude/
 .DS_Store
+
+# runtime state / backups (2026-12-13)
+*.bak-*
+._*
+config/tablet_ip.txt
+config/capture_pause_until.txt
+handoff/

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-"""src/notify.py — Alerts bei Capture-/Analyze-Fehlern.
+"""src/notify.py — Alerts bei Capture-/Analyze-Fehlern + Pipeline-Abschlussmeldungen.
 
 Kanäle (optional, parallel):
   - ntfy.sh (Push)
@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import smtplib
 import subprocess
 import time
@@ -81,7 +82,7 @@ def _cooldown_ok(key: str, minutes: int) -> bool:
     return True
 
 
-def _send_via_ntfy(cfg: dict, subject: str, body: str) -> None:
+def _send_via_ntfy(cfg: dict, subject: str, body: str, *, success: bool = False) -> None:
     ntfy = cfg.get("ntfy") or {}
     topic = str(ntfy.get("topic", "")).strip()
     if not topic:
@@ -100,6 +101,9 @@ def _send_via_ntfy(cfg: dict, subject: str, body: str) -> None:
         "priority": 4 if priority == "high" else 3,
         "tags": [t.strip() for t in tags.split(",") if t.strip()],
     }
+    if success:
+        payload["priority"] = 2
+        payload["tags"] = ["white_check_mark", "lastwar"]
     # Email-Weiterleitung nur wenn explizit an und Account/Token gesetzt
     # (öffentliches ntfy.sh erlaubt anonyme Emails nicht mehr).
     if ntfy.get("email_via_ntfy") and str(cfg.get("to") or "").strip():
@@ -206,7 +210,27 @@ def send_alert(subject: str, body: str, *, force: bool = False) -> bool:
     if not force and not _cooldown_ok(cool_key, cooldown):
         _log(f"Alert unterdrückt (Cooldown): {full_subject}")
         return False
+    return _dispatch(cfg, full_subject, body)
 
+
+def send_success(subject: str, body: str) -> bool:
+    """Erfolgsmeldung über dieselben Kanäle; kein Cooldown, ntfy leise.
+
+    Abschaltbar via ``"success_notify": false`` in notify.json.
+    """
+    cfg = load_config()
+    if not cfg.get("enabled", True):
+        _log("Success übersprungen: notify disabled")
+        return False
+    if not cfg.get("success_notify", True):
+        _log(f"Success übersprungen (success_notify=false): {subject}")
+        return False
+    prefix = str(cfg.get("subject_prefix") or "[LastWar]").strip()
+    return _dispatch(cfg, f"{prefix} {subject}".strip(), body, success=True)
+
+
+def _dispatch(cfg: dict, full_subject: str, body: str, *, success: bool = False) -> bool:
+    kind = "Success" if success else "Alert"
     errors: list[str] = []
     sent = False
 
@@ -214,8 +238,8 @@ def send_alert(subject: str, body: str, *, force: bool = False) -> bool:
     ntfy = cfg.get("ntfy") or {}
     if ntfy.get("enabled", True) and str(ntfy.get("topic", "")).strip():
         try:
-            _send_via_ntfy(cfg, full_subject, body)
-            _log(f"Alert per ntfy gesendet: {full_subject} (Topic {ntfy.get('topic')})")
+            _send_via_ntfy(cfg, full_subject, body, success=success)
+            _log(f"{kind} per ntfy gesendet: {full_subject} (Topic {ntfy.get('topic')})")
             sent = True
         except Exception as e:
             errors.append(f"ntfy: {e}")
@@ -232,7 +256,7 @@ def send_alert(subject: str, body: str, *, force: bool = False) -> bool:
         else:
             try:
                 _send_via_telegram(cfg, full_subject, body)
-                _log(f"Alert per Telegram gesendet: {full_subject} (chat_id {chat_id})")
+                _log(f"{kind} per Telegram gesendet: {full_subject} (chat_id {chat_id})")
                 sent = True
             except Exception as e:
                 errors.append(f"telegram: {e}")
@@ -250,7 +274,7 @@ def send_alert(subject: str, body: str, *, force: bool = False) -> bool:
         msg.set_content(body)
         try:
             _send_via_smtp(cfg, msg)
-            _log(f"Alert per SMTP gesendet: {full_subject} -> {to_addr}")
+            _log(f"{kind} per SMTP gesendet: {full_subject} -> {to_addr}")
             sent = True
         except Exception as e:
             errors.append(f"smtp: {e}")
@@ -264,7 +288,7 @@ def send_alert(subject: str, body: str, *, force: bool = False) -> bool:
         msg.set_content(body)
         try:
             _send_via_sendmail(msg)
-            _log(f"Alert per sendmail gesendet: {full_subject} -> {to_addr}")
+            _log(f"{kind} per sendmail gesendet: {full_subject} -> {to_addr}")
             sent = True
         except Exception as e:
             errors.append(f"sendmail: {e}")
@@ -273,7 +297,7 @@ def send_alert(subject: str, body: str, *, force: bool = False) -> bool:
     if sent:
         return True
 
-    _log("Alert FEHLGESCHLAGEN: " + ("; ".join(errors) if errors else "kein Kanal konfiguriert"))
+    _log(f"{kind} FEHLGESCHLAGEN: " + ("; ".join(errors) if errors else "kein Kanal konfiguriert"))
     return False
 
 
@@ -301,6 +325,92 @@ def alert_capture_failed(mode: str, error: str) -> bool:
             f"Fehler:\n{error}\n"
         ),
     )
+
+
+def alert_gifts_skipped(error: str) -> bool:
+    return send_alert(
+        "Presence: Allianzgeschenk übersprungen",
+        (
+            f"Zeit: {datetime.now().isoformat(timespec='seconds')}\n"
+            "Last-Online wurde erfasst und gespeichert; nur der Geschenk-Feed fehlt "
+            "für diesen Lauf (nächste Nacht-Pipeline holt ihn nach).\n\n"
+            f"Grund:\n{error}\n"
+        ),
+    )
+
+
+# Exit 3: Analyze/Maintain = Roster-Audit fand fehlende Namen (Warnung);
+# Deploy = Export degraded/veraltet (Fehler, kein ✓).
+EXIT_SOFT = 3
+_ROSTER_WARN_STEPS = ("analyze", "maintain")
+_RESULT_PREFIX_RE = re.compile(r"^(.*?)_(?:[A-Z][a-z]{2}_)?\d{6}\.result\.json$")
+
+
+def _step_status(name: str, rc: int) -> tuple[str, str]:
+    if rc == 0:
+        return "ok", "OK"
+    if rc == EXIT_SOFT and name.split(":")[0] in _ROSTER_WARN_STEPS:
+        return "warn", "Roster-Audit: OCR-Namen ohne Base-Match (exit 3)"
+    if rc == EXIT_SOFT and name == "deploy":
+        return "fail", "Dashboard veröffentlicht, aber Daten veraltet (Export/Sheet, exit 3)"
+    return "fail", f"exit {rc}"
+
+
+def _results_since(since_epoch: float) -> list[str]:
+    counts: dict[str, int] = {}
+    files: dict[str, int] = {}
+    for path in sorted((BASE_DIR / "results").glob("*.result.json")):
+        try:
+            if path.stat().st_mtime < since_epoch:
+                continue
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        m = _RESULT_PREFIX_RE.match(path.name)
+        key = m.group(1) if m else path.name
+        entries = data.get("eintraege") if isinstance(data, dict) else None
+        counts[key] = counts.get(key, 0) + (len(entries) if isinstance(entries, list) else 0)
+        files[key] = files.get(key, 0) + 1
+    return [
+        f"  {k}: {counts[k]} Einträge" + (f" ({files[k]} Dateien)" if files[k] > 1 else "")
+        for k in sorted(counts)
+    ]
+
+
+def notify_pipeline_result(
+    pipeline: str,
+    steps: list[tuple[str, int]],
+    *,
+    since_epoch: float | None = None,
+    dry_run: bool = False,
+) -> bool:
+    """Eine Abschlussmeldung pro Pipeline-Lauf: ✅ / ⚠️ (Warnung) / ❌ (Fehler)."""
+    rows = [(name, rc, *_step_status(name, rc)) for name, rc in steps]
+    failed = [r for r in rows if r[2] == "fail"]
+    warned = [r for r in rows if r[2] == "warn"]
+    icon = {"ok": "✓", "warn": "⚠", "fail": "✗"}
+
+    if failed:
+        subject = f"❌ {pipeline}: Fehler in {', '.join(r[0] for r in failed)}"
+    elif warned:
+        subject = f"⚠️ {pipeline} OK mit Warnungen"
+    else:
+        subject = f"✅ {pipeline} OK"
+
+    lines = [f"Zeit: {datetime.now().isoformat(timespec='seconds')}", f"Pipeline: {pipeline}", ""]
+    lines += [f"  {icon[st]} {name}: {msg}" for name, _rc, st, msg in rows]
+    if since_epoch is not None:
+        res = _results_since(since_epoch)
+        lines += ["", "Neue Results:"] + (res or ["  (keine)"])
+    lines += ["", "Details: ~/lastwar/cron.log"]
+    body = "\n".join(lines) + "\n"
+
+    if dry_run:
+        print(f"[dry-run] {subject}\n{body}")
+        return True
+    if failed:
+        return send_alert(subject, body, force=True)
+    return send_success(subject, body)
 
 
 def test_notify() -> bool:

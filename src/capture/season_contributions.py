@@ -10,7 +10,7 @@ import time
 from datetime import datetime
 
 import pytesseract
-from PIL import Image
+from PIL import Image, ImageOps
 
 from src.capture.base import (
     CAPTURE_DIR,
@@ -29,7 +29,6 @@ from src.capture.base import (
 )
 
 COORDS_ALLIANCE = (1116, 1358)
-COORDS_SEASON_CONTRIBUTIONS = (892, 1395)
 COORDS_SEASON_TOTAL_TAB = (792, 274)
 
 SEASON_CATEGORIES = [
@@ -82,6 +81,22 @@ def _season_already_done(prefix: str, datum: str) -> bool:
     return False
 
 
+# 30 screens ended mid-list on 2026-11-28 (ranks below ~70 missing); the list
+# end is detected by dhash, this is only the safety cap.
+SEASON_MAX_SHOTS = 80
+# Season list bounces at its end (screens alternate): equal to the screen two
+# steps back = end. Measured 2026-11-28: <=15 at the end, >=18 before.
+SEASON_BOUNCE_THRESHOLD = 16
+
+
+def _settle_at_top() -> None:
+    """Slow downward drags without fling: the fast reset left rank 1 half
+    hidden under the sticky header (first capture started at rank 2/5)."""
+    for _ in range(2):
+        swipe(600, 700, 600, 1500, 900)
+        time.sleep(0.8)
+
+
 def _return_to_city(max_back: int = 5) -> None:
     for _ in range(max_back):
         if foreground_package() != PACKAGE:
@@ -131,41 +146,94 @@ def _scroll_alliance_menu_to_season() -> None:
     time.sleep(2.0)
 
 
-def _is_offseason_alliance_menu(image_path: str) -> bool:
-    """True wenn Alliance-Menü erkennbar ist, aber Season Contributions fehlt (Offseason)."""
+# Menu tiles (Fire HD 10, 1200x1920): two columns; highlighted tiles are orange.
+# Full-screen Tesseract misses white-on-orange text, so tiles are located by
+# colour and their label is OCR'd from a crop (works for DE and EN UI).
+MENU_TILE_COLUMNS = ((110, 590), (612, 1090))
+MENU_SCAN_Y = (850, 1700)
+MENU_TILE_MIN_HEIGHT = 80
+SEASON_TILE_WORDS = ("saisonbeitr", "season contrib", "contribution")
+ALLIANCE_MENU_MARKERS = (
+    "allianz", "mitglieder", "einstellungen", "verlauf",   # DE
+    "alliance", "members", "settings", "strength",          # EN
+)
+
+
+def _is_tile_orange(rgb: tuple[int, int, int]) -> bool:
+    r, g, b = rgb
+    return r > 235 and 170 < g < 220 and 60 < b < 140
+
+
+def _orange_tiles(img: Image.Image) -> list[tuple[int, int, int, int]]:
+    """Bounding boxes (x0, y0, x1, y1) of orange menu tiles."""
+    tiles = []
+    for x0, x1 in MENU_TILE_COLUMNS:
+        probe_x = x0 + 30  # left edge of the tile, left of icon and label
+        start = None
+        for y in range(MENU_SCAN_Y[0], MENU_SCAN_Y[1]):
+            orange = _is_tile_orange(img.getpixel((probe_x, y)))
+            if orange and start is None:
+                start = y
+            elif not orange and start is not None:
+                if y - start >= MENU_TILE_MIN_HEIGHT:
+                    tiles.append((x0, start, x1, y))
+                start = None
+    return tiles
+
+
+def _tile_label(img: Image.Image, box: tuple[int, int, int, int]) -> str:
+    crop = img.crop(box).convert("L")
+    crop = ImageOps.invert(crop).resize((crop.width * 2, crop.height * 2))
+    try:
+        return pytesseract.image_to_string(crop).lower()
+    except Exception as exc:
+        log(f"Tile-OCR fehlgeschlagen: {exc}")
+        return ""
+
+
+def find_season_tile(image_path: str) -> tuple[int, int] | None:
+    """Centre of the 'Saisonbeiträge' / 'Season Contributions' tile, if visible."""
+    with Image.open(image_path) as raw:
+        img = raw.convert("RGB")
+        for box in _orange_tiles(img):
+            label = _tile_label(img, box)
+            if any(w in label for w in SEASON_TILE_WORDS):
+                return ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
+    return None
+
+
+def _is_alliance_menu(image_path: str) -> bool:
     try:
         text = pytesseract.image_to_string(Image.open(image_path)).lower()
-    except Exception:
+    except Exception as exc:
+        log(f"Menü-OCR fehlgeschlagen: {exc}")
         return False
-    if "season" in text or "contribution" in text:
-        return False
-    markers = ("alliance", "strength", "settings", "assemble", "events", "tech", "help")
-    return any(m in text for m in markers)
+    return any(m in text for m in ALLIANCE_MENU_MARKERS)
 
 
 def _open_season_contributions() -> bool | None:
     """True = geöffnet, False = Fehler, None = Offseason (Menüeintrag fehlt)."""
     if not _open_alliance_menu():
         return False
-    season_taps = (
-        COORDS_SEASON_CONTRIBUTIONS,
-        (900, 1275),
-        (900, 1500),
-        (924, 1388),
-    )
-    for attempt, (sx, sy) in enumerate(season_taps, start=1):
+    attempts = 2
+    for attempt in range(1, attempts + 1):
         if attempt > 1:
             _return_to_city()
             if not _open_alliance_menu():
                 return False
         _scroll_alliance_menu_to_season()
-        if attempt == 1:
-            menu = screenshot_temp("season_alliance_menu")
-            if _is_offseason_alliance_menu(menu):
-                log("Offseason – Season übersprungen")
+        menu = screenshot_temp("season_alliance_menu")
+        tile = find_season_tile(menu)
+        if tile is None:
+            if attempt == 1 and _is_alliance_menu(menu):
+                # Menu is on screen but no season tile: real offseason.
+                log("Offseason – Saisonbeiträge-Kachel nicht vorhanden, Season übersprungen")
                 _return_to_city()
                 return None
-        log(f"→ Season Contributions @ ({sx},{sy}) [{attempt}/{len(season_taps)}]")
+            log(f"Saisonbeiträge-Kachel nicht gefunden ({menu}) – nächster Versuch")
+            continue
+        sx, sy = tile
+        log(f"→ Saisonbeiträge @ ({sx},{sy}) [{attempt}/{attempts}]")
         tap(sx, sy)
         time.sleep(4.0)
         if foreground_package() != PACKAGE:
@@ -235,10 +303,12 @@ def capture_season_contributions(restart: bool = True) -> list[str]:
                 break
 
             reset_list_to_top(category["name"])
+            _settle_at_top()
             shots = capture_screenshots(
                 category["manifest_prefix"],
-                max_shots=30,
+                max_shots=SEASON_MAX_SHOTS,
                 progress_threshold=10,
+                bounce_threshold=SEASON_BOUNCE_THRESHOLD,
             )
             if not shots or not is_season_ranking_screen(shots[0]):
                 log(f"{category['name']}: erster Capture-Screen ist kein Saison-Ranking")

@@ -8,8 +8,9 @@ Daten: `dawn-dashboard/data/dashboard.json` (+ `vs_weeks.json`, `links.json`), e
 
 - **Champion** — Regeln aus `vs_weeks[].champion(s)`; Tages-Treffer unter der Woche, Wochen-Sieger erst am Sonntag (Spieltag)
 - **Unter Quote** — nur aktuelle VS-/ISO-Wochen-Tageswerte (gleiche Wochengrenze wie Champion); leer bis Wochen-Spalten existieren
-- Top Spende, Wenig aktiv, Pulse (inkl. Offline ≥12h / Ohne Geschenk)
+- Top Spende, Wenig aktiv, Pulse (inkl. Offline ≥8h / Ohne Geschenk)
 - Presence-Kurzlisten (Offline-Zeiten, Geschenke / Ohne Geschenk)
+- **Abwesenheiten ≥8h / Woche** (pro Mitglied: Anzahl Sightings offline ≥8h in der aktuellen ISO-/VS-Woche) + KPI **Gesamtabwesenheiten VS-Zyklus** (= Wochensumme)
 - Activity-Verlauf, VS-Vergleich kompakt, Watchlist, Save-Push (nur Save-Wochen)
 
 ## Tab Präsenz

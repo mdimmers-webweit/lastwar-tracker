@@ -29,6 +29,9 @@ VS_WEEKS_JSON = OUT_DIR / "vs_weeks.json"
 IMPORTANT_LINKS_CONFIG_URL = (
     "https://lastwar-dawn-important-links.pages.dev/config.json"
 )
+# Exit 3 = JSON geschrieben, aber nicht vollständig live (CSV-Fallback / Presence ohne Roster).
+EXIT_DEGRADED = 3
+DEGRADED: list[str] = []
 
 
 def _game_date_berlin():
@@ -188,18 +191,23 @@ def sync_vs_weeks_from_important_links() -> None:
 
 
 def merge_vs_weeks_into_payload(payload: dict) -> None:
-    """Attach vs_weeks.json and overlay meta for the current ISO week."""
-    if not VS_WEEKS_JSON.is_file():
-        return
-    try:
-        cfg = json.loads(VS_WEEKS_JSON.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"vs_weeks.json skipped ({exc})", file=sys.stderr)
-        return
-    weeks = cfg.get("vsWeeks") or []
-    if not weeks:
-        return
-    payload["vs_weeks"] = weeks
+    """Attach vs_weeks.json and always overlay meta for the current game ISO week.
+
+    Monday (new ISO week) must flip Overview even when no vsWeeks entry exists yet —
+    otherwise stale VSWeekNumber from last week stays „current“.
+    """
+    weeks: list = []
+    if VS_WEEKS_JSON.is_file():
+        try:
+            cfg = json.loads(VS_WEEKS_JSON.read_text(encoding="utf-8"))
+            raw = cfg.get("vsWeeks") or []
+            if isinstance(raw, list):
+                weeks = raw
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"vs_weeks.json skipped ({exc})", file=sys.stderr)
+    if weeks:
+        payload["vs_weeks"] = weeks
+
     iso = _game_date_berlin().isocalendar()
     key = (iso.year, iso.week)
     found = None
@@ -211,9 +219,8 @@ def merge_vs_weeks_into_payload(payload: dict) -> None:
         if (y, w) == key:
             found = item
             break
-    if not found:
-        return
-    mode = str(found.get("mode") or "push").strip().lower()
+
+    mode = str((found or {}).get("mode") or "push").strip().lower()
     if mode not in ("push", "save"):
         mode = "push"
     meta = dict(payload.get("meta") or {})
@@ -224,7 +231,7 @@ def merge_vs_weeks_into_payload(payload: dict) -> None:
     meta.pop("VSWeekMax", None)
     meta.pop("VSWeekOutlierMax", None)
     if mode == "push":
-        elevated = _push_elevated_min(found.get("max"))
+        elevated = _push_elevated_min((found or {}).get("max")) if found else None
         effective = elevated or VS_DAILY_MIN
         meta["VSWeekMin"] = _format_de_points(effective)
     else:
@@ -337,6 +344,14 @@ def _pad_row(row: list[str], width: int) -> list[str]:
     return row + [""] * (width - len(row))
 
 
+def _cached_legend() -> tuple[dict, dict]:
+    try:
+        prev = json.loads(DASHBOARD_JSON.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}, {}
+    return dict(prev.get("legend") or {}), dict(prev.get("legend_config") or {})
+
+
 def export_csv(path: Path) -> dict:
     from scripts.dashboard_sheet_fetch import (
         attach_sheet_matrices,
@@ -350,7 +365,13 @@ def export_csv(path: Path) -> dict:
     with path.open(newline="", encoding="utf-8") as fh:
         values = list(csv.reader(fh))
     core = parse_dashboard_rows(values)
-    leg, leg_cfg = legend_from_config()
+    try:
+        leg, leg_cfg = legend_from_config()
+    except Exception as exc:
+        # CSV-Fallback läuft meist wegen Sheet-429 — Legende nicht erneut live lesen.
+        print(f"Legend from Sheet skipped ({exc}); using cached dashboard.json", file=sys.stderr)
+        DEGRADED.append(f"legend: {exc}")
+        leg, leg_cfg = _cached_legend()
     if leg:
         core["legend"] = leg
         core["legend_config"] = leg_cfg
@@ -388,6 +409,7 @@ def _build_payload(*, use_sheet: bool = True) -> tuple[dict, str]:
             return payload, "sheet"
         except Exception as exc:
             print(f"Sheet export failed ({exc}), falling back to CSV archive", file=sys.stderr)
+            DEGRADED.append(f"sheet: {exc}")
 
     src = _newest_values_csv()
     payload = export_csv(src)
@@ -499,6 +521,15 @@ def main() -> int:
     sync_vs_weeks_from_important_links()
     merge_vs_weeks_into_payload(payload)
     attach_activity_trend(payload)
+    try:
+        from src.analyze.presence import ROSTER_ERRORS, build_presence_dashboard_block
+
+        payload["presence"] = build_presence_dashboard_block()
+        DEGRADED.extend(f"presence roster: {e}" for e in ROSTER_ERRORS)
+    except Exception as exc:
+        print(f"presence block skipped ({exc})", file=sys.stderr)
+        DEGRADED.append(f"presence: {exc}")
+        payload["presence"] = None
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     DASHBOARD_JSON.write_text(
@@ -517,6 +548,9 @@ def main() -> int:
         + (f", extras: {', '.join(tabs)}" if tabs else "")
         + f") and {LINKS_JSON.name}"
     )
+    if DEGRADED:
+        print(f"EXPORT DEGRADED: {'; '.join(DEGRADED)[:400]}", file=sys.stderr)
+        return EXIT_DEGRADED
     return 0
 
 

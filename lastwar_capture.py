@@ -10,8 +10,10 @@ Modi:
   --mode donations   Nur Spende
   --mode vs          Nur VS (Mo–Sa)
   --mode season      Nur Saisonbeiträge
-  --mode pre-dawn    VS + Donations in einer Session (manuell; Cron nutzt Pipelines)
-  --mode all         Kills + Donations + VS + Saisonbeiträge (Standard)
+  --mode presence        Mitglieder Last-Online + Allianzgeschenk
+  --mode members-online  Nur Last-Online (8h-Cron)
+  --mode pre-dawn        VS + Donations in einer Session (manuell; Cron nutzt Pipelines)
+  --mode all             Kills + Donations + VS + Saisonbeiträge (Standard; ohne presence)
 """
 
 import argparse
@@ -25,9 +27,40 @@ from src.notify import alert_adb_failed, alert_capture_failed, test_notify
 EXIT_NO_ADB = 2  # Tablet nicht per ADB erreichbar (z. B. nach Reboot WiFi-ADB aus)
 
 
+PAUSE_FILE = "config/capture_pause_until.txt"
+
+
+def capture_paused(now=None):
+    """Return the pause end if captures are paused (file holds an ISO datetime)."""
+    from datetime import datetime
+    try:
+        raw = open(PAUSE_FILE, encoding="utf-8").read().strip()
+    except OSError:
+        return None
+    try:
+        until = datetime.fromisoformat(raw)
+    except ValueError:
+        log(f"WARNUNG: {PAUSE_FILE} ungültig: {raw!r}")
+        return None
+    return until if (now or datetime.now()) < until else None
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description="Last War Capture")
-    p.add_argument("--mode", choices=["kills", "donations", "vs", "season", "pre-dawn", "all"], default="all")
+    p.add_argument(
+        "--mode",
+        choices=[
+            "kills",
+            "donations",
+            "vs",
+            "season",
+            "presence",
+            "members-online",
+            "pre-dawn",
+            "all",
+        ],
+        default="all",
+    )
     p.add_argument("--debug",   action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--test-notify", action="store_true",
@@ -37,6 +70,11 @@ def main() -> int:
     if args.test_notify:
         ok = test_notify()
         return 0 if ok else 1
+
+    paused = capture_paused()
+    if paused:
+        log(f"Capture pausiert bis {paused.isoformat(timespec='minutes')} – übersprungen ({args.mode})")
+        return 0
 
     base.DEBUG   = args.debug
     base.DRY_RUN = args.dry_run
@@ -92,6 +130,18 @@ def main() -> int:
                 from src.capture.donations import capture_donations
                 log("=== Capture: Donations ===")
                 capture_donations(restart=first)
+                first = False
+
+            if args.mode == "presence":
+                from src.capture.presence import capture_presence
+                log("=== Capture: Presence (Last-Online + Geschenke) ===")
+                capture_presence(restart=first)
+                first = False
+
+            if args.mode == "members-online":
+                from src.capture.presence import capture_members_online
+                log("=== Capture: Members Online (Last-Online) ===")
+                capture_members_online(restart=first)
                 first = False
 
             return 0

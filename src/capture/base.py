@@ -36,7 +36,28 @@ REF_QUIT    = os.path.join(REF_DIR, "ref_quit.png")
 ADB       = "adb"
 PACKAGE   = "com.fun.lastwar.gp"
 # Fire HD 10 (KFTUWI, 1200×1920). Legacy Fire 7: LASTWAR_TABLET_IP=192.168.178.98
-TABLET_IP = os.environ.get("LASTWAR_TABLET_IP", "192.168.178.167")
+TABLET_MODEL = "KFTUWI"
+# Fire OS randomises the WLAN MAC, so the DHCP lease (and IP) changes now and
+# then. The last discovered IP is cached here; env var still wins.
+TABLET_IP_FILE = os.path.join(BASE_DIR, "config", "tablet_ip.txt")
+TABLET_IP_DEFAULT = "192.168.178.151"
+
+
+def _initial_tablet_ip() -> str:
+    env = os.environ.get("LASTWAR_TABLET_IP")
+    if env:
+        return env
+    try:
+        with open(TABLET_IP_FILE, encoding="utf-8") as f:
+            cached = f.read().strip()
+        if cached:
+            return cached
+    except OSError:
+        pass
+    return TABLET_IP_DEFAULT
+
+
+TABLET_IP = _initial_tablet_ip()
 # Wireless-Debug-Port wechselt nach Tablet-Reboot (Dev-Options neu pairen).
 TABLET_TCP_PORT = int(os.environ.get("LASTWAR_TABLET_TCP_PORT", "5555"))
 TABLET_WIRELESS_PORT = int(os.environ.get("LASTWAR_TABLET_PORT", "37485"))
@@ -327,6 +348,92 @@ def ping_tablet() -> bool:
     )
     return result.returncode == 0
 
+def parse_mdns_endpoints(output: str) -> list[str]:
+    """'ip:port' of ADB endpoints from `adb mdns services` output."""
+    endpoints = []
+    for line in output.splitlines():
+        if "_adb" not in line:
+            continue
+        for token in line.split():
+            host, sep, port = token.rpartition(":")
+            if sep and port.isdigit() and host.count(".") == 3:
+                endpoints.append(token)
+    return endpoints
+
+
+def _local_prefix() -> str | None:
+    """'192.168.178.' of the Pi's LAN address (no packet is sent)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.168.178.1", 9))
+            ip = s.getsockname()[0]
+    except OSError as exc:
+        log(f"Tablet-Suche: lokale IP unbekannt ({exc})")
+        return None
+    return ip.rsplit(".", 1)[0] + "."
+
+
+def _hosts_with_port(prefix: str, port: int) -> list[str]:
+    def check(host):
+        try:
+            with socket.create_connection((host, port), timeout=0.4):
+                return host
+        except OSError:
+            return None
+    hosts = [f"{prefix}{i}" for i in range(1, 255)]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=64) as ex:
+        return [h for h in ex.map(check, hosts) if h]
+
+
+def _endpoint_model(endpoint: str) -> str:
+    """adb connect + model query; read-only, does not touch the game."""
+    out = _adb_raw("connect", endpoint)
+    text = ((out.stdout or "") + (out.stderr or "")).lower()
+    if "connected to" not in text:
+        return ""
+    model = (_adb_raw("-s", endpoint, "shell", "getprop", "ro.product.model").stdout or "").strip()
+    if model != TABLET_MODEL:
+        _adb_raw("disconnect", endpoint)
+    return model
+
+
+def find_tablet_endpoint(candidates, model_of) -> str | None:
+    """First candidate endpoint whose model is the tablet."""
+    for endpoint in candidates:
+        if model_of(endpoint) == TABLET_MODEL:
+            return endpoint
+    return None
+
+
+def _store_tablet_ip(ip: str) -> None:
+    global TABLET_IP
+    if ip != TABLET_IP:
+        log(f"Tablet-IP geändert: {TABLET_IP} → {ip}")
+    TABLET_IP = ip
+    try:
+        with open(TABLET_IP_FILE, "w", encoding="utf-8") as f:
+            f.write(ip + "\n")
+    except OSError as exc:
+        log(f"WARNUNG: {TABLET_IP_FILE} nicht schreibbar: {exc}")
+
+
+def discover_tablet() -> str | None:
+    """Locate the tablet on the LAN via mDNS, then a :5555 sweep; returns endpoint."""
+    log("Tablet-Suche im Netz (mDNS, dann :5555-Scan)...")
+    mdns = parse_mdns_endpoints(_adb_raw("mdns", "services").stdout or "")
+    candidates = list(mdns)
+    prefix = _local_prefix()
+    if prefix:
+        candidates += [f"{h}:{TABLET_TCP_PORT}" for h in _hosts_with_port(prefix, TABLET_TCP_PORT)]
+    endpoint = find_tablet_endpoint(candidates, _endpoint_model)
+    if endpoint:
+        log(f"Tablet gefunden: {endpoint} ({TABLET_MODEL}) ✓")
+        _store_tablet_ip(endpoint.rsplit(":", 1)[0])
+    else:
+        log(f"Tablet-Suche erfolglos ({len(candidates)} Kandidaten)")
+    return endpoint
+
+
 def _adb_device_lines() -> list[str]:
     out = _adb_raw("devices", "-l").stdout or ""
     return [ln for ln in out.splitlines()[1:] if ln.strip()]
@@ -458,6 +565,11 @@ def adb_verbinden() -> bool:
             return True
     else:
         log(f"Tablet {TABLET_IP} nicht erreichbar (Ping)")
+
+    found = discover_tablet()
+    if found and _adb_serial_ready(found):
+        log(f"ADB verbunden: {found} ✓")
+        return True
 
     wtarget = _tablet_wireless_serial()
     if _adb_serial_ready(wtarget) or _adb_connect_ready(wtarget):
@@ -1341,6 +1453,11 @@ def scan_scroll_down() -> None:
     swipe(SCR_W // 2, int(SCR_H * 0.62), SCR_W // 2, int(SCR_H * 0.48), 450)
 
 
+def scan_scroll_down_fast() -> None:
+    """Größerer Schritt für lange Feed-Listen (z. B. Allianzgeschenk)."""
+    swipe(SCR_W // 2, int(SCR_H * 0.68), SCR_W // 2, int(SCR_H * 0.38), 380)
+
+
 def scan_scroll_down_vs(*, strong: bool = False) -> None:
     # Last-known-good (9.10, vollständige VS-Captures): 0.62→0.45 @450ms.
     # Soft-Scroll-Experimente (0.56→0.50 @950) halfen nicht – Tod war LMK/OOM.
@@ -1380,21 +1497,36 @@ def _list_hash(image_path: str) -> int:
         return dhash(crop)
 
 
+def is_stalled(dist_prev: int, dist_prev2: int | None, progress_threshold: int,
+               bounce_threshold: int | None) -> bool:
+    """No visible scroll progress?
+
+    Some lists (season ranking) bounce at the end: screens alternate between
+    two states, so neighbours always differ. With ``bounce_threshold`` set,
+    a screen equal to the one two steps back also counts as no progress.
+    """
+    if dist_prev < progress_threshold:
+        return True
+    return (bounce_threshold is not None and dist_prev2 is not None
+            and dist_prev2 < bounce_threshold)
+
+
 def capture_screenshots(prefix: str, max_shots: int = 60, direction: str = "down",
                         force_full_run: bool = False, progress_threshold: int = 8,
-                        min_shots: int = 0) -> list[str]:
+                        min_shots: int = 0, bounce_threshold: int | None = None) -> list[str]:
     """
     Scrollt bis Listenende oder max_shots.
     Listenende: dhash-Distanz < progress_threshold nach mehreren aufeinanderfolgenden
     Scrolls ohne sichtbare Änderung (bei ``down_vs`` strenger: 5 statt 3).
     ``min_shots``: frühes Listenende erst nach dieser Anzahl Screens erlauben
     (VS: typisch 18 – Fire crasht oft früher; Analyze warnt bei Lücken).
-    direction: "down" (Standard) oder "down_vs" (VS-Profil + Memory-Pausen)
+    direction: "down" | "down_fast" | "down_vs" | "up"
     """
     day_dir = os.path.join(CAPTURE_DIR, datetime.now().strftime("%Y%m%d"))
     os.makedirs(day_dir, exist_ok=True)
     shots       = []
     prev_hash   = None
+    prev2_hash  = None
     no_progress = 0
     stall_limit = 5 if direction == "down_vs" else 3
 
@@ -1422,6 +1554,7 @@ def capture_screenshots(prefix: str, max_shots: int = 60, direction: str = "down
                 return shots
             no_progress = 0
             prev_hash = None
+            prev2_hash = None
 
         shots.append(shot_path)
         log(f"{prefix}: Screenshot {i+1}")
@@ -1430,8 +1563,9 @@ def capture_screenshots(prefix: str, max_shots: int = 60, direction: str = "down
 
         if prev_hash is not None and not force_full_run and i + 1 >= min_shots:
             dist = hamming(prev_hash, curr_hash)
-            debug_log(f"{prefix}: dhash-Distanz={dist}")
-            if dist < progress_threshold:
+            dist2 = hamming(prev2_hash, curr_hash) if prev2_hash is not None else None
+            debug_log(f"{prefix}: dhash-Distanz={dist} (i-2: {dist2})")
+            if is_stalled(dist, dist2, progress_threshold, bounce_threshold):
                 no_progress += 1
                 if no_progress >= stall_limit:
                     log(f"{prefix}: Listenende erkannt – Capture beendet")
@@ -1439,6 +1573,7 @@ def capture_screenshots(prefix: str, max_shots: int = 60, direction: str = "down
             else:
                 no_progress = 0
 
+        prev2_hash = prev_hash
         prev_hash = curr_hash
 
         if i < max_shots - 1:
@@ -1459,6 +1594,9 @@ def capture_screenshots(prefix: str, max_shots: int = 60, direction: str = "down
                 if foreground_package() != PACKAGE:
                     log(f"{prefix}: Spiel weg nach Scroll {i+1} – Capture abgebrochen")
                     return shots
+            elif direction == "down_fast":
+                scan_scroll_down_fast()
+                time.sleep(0.7)
             elif direction == "up":
                 scan_scroll_up()
                 time.sleep(1.4)

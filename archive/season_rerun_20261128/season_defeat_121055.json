@@ -1,0 +1,24 @@
+{
+  "type": "season_contribution_ranking",
+  "workflow": "season_defeat",
+  "name": "Defeat",
+  "sheet": "Season - Defeat",
+  "date": "2026-11-28",
+  "captured_at": "2026-11-28T12:10:55.556812",
+  "screens": [
+    "/home/admin/lastwar/captures/20261128/season_defeat_00.png",
+    "/home/admin/lastwar/captures/20261128/season_defeat_01.png",
+    "/home/admin/lastwar/captures/20261128/season_defeat_02.png",
+    "/home/admin/lastwar/captures/20261128/season_defeat_03.png",
+    "/home/admin/lastwar/captures/20261128/season_defeat_04.png",
+    "/home/admin/lastwar/captures/20261128/season_defeat_05.png",
+    "/home/admin/lastwar/captures/20261128/season_defeat_06.png",
+    "/home/admin/lastwar/captures/20261128/season_defeat_07.png",
+    "/home/admin/lastwar/captures/20261128/season_defeat_08.png",
+    "/home/admin/lastwar/captures/20261128/season_defeat_09.png",
+    "/home/admin/lastwar/captures/20261128/season_defeat_10.png"
+  ],
+  "ocr_done": true,
+  "ocr_done_at": "2026-11-28T12:27:20.528269",
+  "result_json_path": "/home/admin/lastwar/results/season_defeat_121055.result.json"
+}

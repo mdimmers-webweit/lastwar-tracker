@@ -119,6 +119,29 @@ def run_pending_ocr() -> None:
             log(f"Fehler bei {path}: {e}")
 
 
+def pick_monotonic(per_day: dict[str, list[int]]) -> dict[str, int]:
+    """One kill value per day from possibly conflicting OCR readings.
+
+    Kills are cumulative, so a day's value can never exceed a later day's.
+    Taking the daily maximum let misreads win (a digit read 6→8, or another
+    player's row read as this name) and produced negative weekly gains.
+    Walk backwards: the latest day takes its lowest reading, every earlier
+    day the highest reading not above the following day's value.
+    """
+    chosen: dict[str, int] = {}
+    ceiling = None
+    for day in sorted(per_day, reverse=True):
+        vals = sorted(per_day[day])
+        if ceiling is None:
+            pick = vals[0]
+        else:
+            fitting = [v for v in vals if v <= ceiling]
+            pick = fitting[-1] if fitting else vals[0]
+        chosen[day] = pick
+        ceiling = pick if ceiling is None else min(ceiling, pick)
+    return chosen
+
+
 # ============================================================
 # KILLS SHEET
 # ============================================================
@@ -129,14 +152,14 @@ def rebuild_kills_sheet() -> None:
     member_names, member_row, _r = read_members_base()
     member_keys                  = {_name_key(n): n for n in member_names}
 
-    # 1) Rohdaten pro exaktem Datum sammeln (max. Wert je Spieler/Tag)
-    raw_by_date: dict[str, dict[str, int]] = {}
+    # 1) Rohdaten pro exaktem Datum sammeln: alle Lesungen je Spieler/Tag,
+    #    danach monoton auswählen (Kills sind kumulativ, siehe pick_monotonic).
+    candidates: dict[str, dict[str, list[int]]] = {}
     for path in list_result_files("staerke_kills"):
         data  = load_result(path)
         datum = data.get("datum", "")
         if not datum:
             continue
-        bucket = raw_by_date.setdefault(datum, {})
         for e in data.get("eintraege", []):
             name  = resolve_ocr_name(str(e.get("name", "")), corrections)
             kills = str(e.get("kills", ""))
@@ -144,8 +167,12 @@ def rebuild_kills_sheet() -> None:
             if not key:
                 continue
             val = int("".join(c for c in kills if c.isdigit()) or 0)
-            if val > bucket.get(key, 0):
-                bucket[key] = val
+            candidates.setdefault(key, {}).setdefault(datum, []).append(val)
+
+    raw_by_date: dict[str, dict[str, int]] = {}
+    for key, per_day in candidates.items():
+        for datum, val in pick_monotonic(per_day).items():
+            raw_by_date.setdefault(datum, {})[key] = val
 
     # 2) Auf Kalenderwochen aggregieren: pro KW zählt die jüngste Lesung der
     #    Woche (i. d. R. der Sonntags-Lauf). Spätere Tage überschreiben frühere.

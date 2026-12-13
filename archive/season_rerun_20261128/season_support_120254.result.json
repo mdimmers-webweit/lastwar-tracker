@@ -1,0 +1,881 @@
+{
+  "workflow": "season_support",
+  "datum": "2026-11-28",
+  "eintraege": [
+    {
+      "rang": "",
+      "name": "Ae [DawN] blubbb123",
+      "punkte": "3816467"
+    },
+    {
+      "rang": "",
+      "name": "we Deaths Bre",
+      "punkte": "794465"
+    },
+    {
+      "rang": "",
+      "name": "GrummelGries",
+      "punkte": "760705"
+    },
+    {
+      "rang": "",
+      "name": "ed [DawN] Random Att",
+      "punkte": "758584"
+    },
+    {
+      "rang": "",
+      "name": "Ly [DawN] rePlay",
+      "punkte": "742360"
+    },
+    {
+      "rang": "",
+      "name": "a2) I[DawN1 WT1110",
+      "punkte": "728202"
+    },
+    {
+      "rang": "",
+      "name": "ey [DawN] Masterzin",
+      "punkte": "5331030"
+    },
+    {
+      "rang": "",
+      "name": "JazzHandsThi",
+      "punkte": "5255730"
+    },
+    {
+      "rang": "",
+      "name": "Tiane",
+      "punkte": "5235200"
+    },
+    {
+      "rang": "",
+      "name": "dl [DawN] Ringwraith",
+      "punkte": "5187600"
+    },
+    {
+      "rang": "",
+      "name": "Draurg v2",
+      "punkte": "2517054"
+    },
+    {
+      "rang": "",
+      "name": "GrummelGries",
+      "punkte": "760705"
+    },
+    {
+      "rang": "",
+      "name": "ReflexX",
+      "punkte": "4605801"
+    },
+    {
+      "rang": "",
+      "name": "ay [DawN] Gabi Vamp",
+      "punkte": "4597110"
+    },
+    {
+      "rang": "",
+      "name": "=] [DawN] Lord Remb",
+      "punkte": "452568"
+    },
+    {
+      "rang": "",
+      "name": "Julianis86",
+      "punkte": "445781"
+    },
+    {
+      "rang": "",
+      "name": "eg [DawN] Baby Bax Bab:",
+      "punkte": "444303"
+    },
+    {
+      "rang": "",
+      "name": "ay) [DawN] Rico 2026",
+      "punkte": "64132420"
+    },
+    {
+      "rang": "",
+      "name": "yl [DawN] Dani Earth",
+      "punkte": "408483"
+    },
+    {
+      "rang": "",
+      "name": "Andressa h",
+      "punkte": "404003"
+    },
+    {
+      "rang": "",
+      "name": "Re [DawN] DUNGEON KE",
+      "punkte": "397780"
+    },
+    {
+      "rang": "",
+      "name": "4 iS [DawN] RubiA",
+      "punkte": "396242"
+    },
+    {
+      "rang": "2",
+      "name": "mandarin",
+      "punkte": "13079070"
+    },
+    {
+      "rang": "3",
+      "name": "User1904",
+      "punkte": "8435000"
+    },
+    {
+      "rang": "4",
+      "name": "damboddambod",
+      "punkte": "8398760"
+    },
+    {
+      "rang": "5",
+      "name": "blubb123",
+      "punkte": "8164670"
+    },
+    {
+      "rang": "6",
+      "name": "Deaths Brother",
+      "punkte": "7944650"
+    },
+    {
+      "rang": "7",
+      "name": "GrummelGriesgram",
+      "punkte": "7607050"
+    },
+    {
+      "rang": "8",
+      "name": "Random Attacks",
+      "punkte": "7585840"
+    },
+    {
+      "rang": "9",
+      "name": "rePlay",
+      "punkte": "7423600"
+    },
+    {
+      "rang": "10",
+      "name": "WT1110",
+      "punkte": "7288080"
+    },
+    {
+      "rang": "11",
+      "name": "DesertSniper",
+      "punkte": "7218270"
+    },
+    {
+      "rang": "12",
+      "name": "Munsoned",
+      "punkte": "7186800"
+    },
+    {
+      "rang": "13",
+      "name": "xXxJoKeRxXx",
+      "punkte": "6810060"
+    },
+    {
+      "rang": "9",
+      "name": "rePlay",
+      "punkte": "7423600"
+    },
+    {
+      "rang": "10",
+      "name": "WT1110",
+      "punkte": "7288080"
+    },
+    {
+      "rang": "11",
+      "name": "DesertSniper",
+      "punkte": "7218270"
+    },
+    {
+      "rang": "12",
+      "name": "Munsoned",
+      "punkte": "7186800"
+    },
+    {
+      "rang": "13",
+      "name": "xXxJoKeRxXx",
+      "punkte": "6810060"
+    },
+    {
+      "rang": "14",
+      "name": "Annora ✕",
+      "punkte": "6774510"
+    },
+    {
+      "rang": "13",
+      "name": "xXxJoKeRxXx",
+      "punkte": "6810060"
+    },
+    {
+      "rang": "14",
+      "name": "Annora ✕",
+      "punkte": "6774510"
+    },
+    {
+      "rang": "15",
+      "name": "Cmdr William T Riker",
+      "punkte": "6543030"
+    },
+    {
+      "rang": "16",
+      "name": "Clø∆Ė",
+      "punkte": "6529800"
+    },
+    {
+      "rang": "17",
+      "name": "Relapse94",
+      "punkte": "6330090"
+    },
+    {
+      "rang": "16",
+      "name": "Clqvé",
+      "punkte": "6529800"
+    },
+    {
+      "rang": "17",
+      "name": "Relapse94",
+      "punkte": "6330090"
+    },
+    {
+      "rang": "18",
+      "name": "Banu89",
+      "punkte": "6310600"
+    },
+    {
+      "rang": "19",
+      "name": "DiViNE10",
+      "punkte": "6191150"
+    },
+    {
+      "rang": "20",
+      "name": "Königinnenreich",
+      "punkte": "6183000"
+    },
+    {
+      "rang": "21",
+      "name": "Megalocasiadon",
+      "punkte": "6178580"
+    },
+    {
+      "rang": "19",
+      "name": "DiViNE10",
+      "punkte": "6191150"
+    },
+    {
+      "rang": "20",
+      "name": "Königinnenreich",
+      "punkte": "6183000"
+    },
+    {
+      "rang": "21",
+      "name": "Megalocasiadon",
+      "punkte": "6178580"
+    },
+    {
+      "rang": "22",
+      "name": "NocBerserk",
+      "punkte": "6026300"
+    },
+    {
+      "rang": "23",
+      "name": "Sosiskaa",
+      "punkte": "6018370"
+    },
+    {
+      "rang": "24",
+      "name": "jacknnn2",
+      "punkte": "5842580"
+    },
+    {
+      "rang": "22",
+      "name": "NocBerserk",
+      "punkte": "6026300"
+    },
+    {
+      "rang": "23",
+      "name": "Sosiskaa",
+      "punkte": "6018370"
+    },
+    {
+      "rang": "24",
+      "name": "jacknnn2",
+      "punkte": "5842580"
+    },
+    {
+      "rang": "25",
+      "name": "Southwest01",
+      "punkte": "5790510"
+    },
+    {
+      "rang": "26",
+      "name": "Squatislav",
+      "punkte": "5694280"
+    },
+    {
+      "rang": "27",
+      "name": "Ougat",
+      "punkte": "5665160"
+    },
+    {
+      "rang": "7",
+      "name": "GrummelGriesgram",
+      "punkte": "7607050"
+    },
+    {
+      "rang": "21",
+      "name": "Megalocasiadon",
+      "punkte": "6178580"
+    },
+    {
+      "rang": "22",
+      "name": "NocBerserk",
+      "punkte": "6026300"
+    },
+    {
+      "rang": "23",
+      "name": "Sosiskaa",
+      "punkte": "6018370"
+    },
+    {
+      "rang": "24",
+      "name": "jacknnn2",
+      "punkte": "5842580"
+    },
+    {
+      "rang": "25",
+      "name": "Southwest01",
+      "punkte": "5790510"
+    },
+    {
+      "rang": "26",
+      "name": "Squatislav",
+      "punkte": "5694280"
+    },
+    {
+      "rang": "7",
+      "name": "GrummelGriesgram",
+      "punkte": "7607050"
+    },
+    {
+      "rang": "22",
+      "name": "NocBerserk",
+      "punkte": "6026300"
+    },
+    {
+      "rang": "23",
+      "name": "Sosiskaa",
+      "punkte": "6018370"
+    },
+    {
+      "rang": "24",
+      "name": "jacknnn2",
+      "punkte": "5842580"
+    },
+    {
+      "rang": "25",
+      "name": "Southwest01",
+      "punkte": "5790510"
+    },
+    {
+      "rang": "26",
+      "name": "Squatislav",
+      "punkte": "5694280"
+    },
+    {
+      "rang": "27",
+      "name": "Ougat",
+      "punkte": "5665160"
+    },
+    {
+      "rang": "24",
+      "name": "jacknnn2",
+      "punkte": "5842580"
+    },
+    {
+      "rang": "25",
+      "name": "Southwest01",
+      "punkte": "5790510"
+    },
+    {
+      "rang": "26",
+      "name": "Squatislav",
+      "punkte": "5694280"
+    },
+    {
+      "rang": "27",
+      "name": "Ougat",
+      "punkte": "5665160"
+    },
+    {
+      "rang": "28",
+      "name": "Filippos4Paok",
+      "punkte": "5621210"
+    },
+    {
+      "rang": "29",
+      "name": "SEKRETIK",
+      "punkte": "5520010"
+    },
+    {
+      "rang": "26",
+      "name": "Squatislav",
+      "punkte": "5694280"
+    },
+    {
+      "rang": "27",
+      "name": "Ougat",
+      "punkte": "5665160"
+    },
+    {
+      "rang": "28",
+      "name": "Filippos4Paok",
+      "punkte": "5621210"
+    },
+    {
+      "rang": "29",
+      "name": "SEKRETIK",
+      "punkte": "5520010"
+    },
+    {
+      "rang": "30",
+      "name": "jhonkarther",
+      "punkte": "5436450"
+    },
+    {
+      "rang": "31",
+      "name": "Masterzin",
+      "punkte": "5331030"
+    },
+    {
+      "rang": "27",
+      "name": "Ougat",
+      "punkte": "5665160"
+    },
+    {
+      "rang": "28",
+      "name": "Filippos4Paok",
+      "punkte": "5621210"
+    },
+    {
+      "rang": "29",
+      "name": "SEKRETIK",
+      "punkte": "5520010"
+    },
+    {
+      "rang": "30",
+      "name": "jhonkarther",
+      "punkte": "5436450"
+    },
+    {
+      "rang": "31",
+      "name": "Masterzin",
+      "punkte": "5331030"
+    },
+    {
+      "rang": "32",
+      "name": "JazzHandsThomas",
+      "punkte": "5255730"
+    },
+    {
+      "rang": "33",
+      "name": "Tiane",
+      "punkte": "5235200"
+    },
+    {
+      "rang": "34",
+      "name": "Ringwraiths",
+      "punkte": "5187600"
+    },
+    {
+      "rang": "35",
+      "name": "Draurg v2",
+      "punkte": "5170540"
+    },
+    {
+      "rang": "36",
+      "name": "Eisen024",
+      "punkte": "5157450"
+    },
+    {
+      "rang": "37",
+      "name": "Alex00392",
+      "punkte": "5050590"
+    },
+    {
+      "rang": "38",
+      "name": "Gubalibre",
+      "punkte": "5021900"
+    },
+    {
+      "rang": "34",
+      "name": "Ringwraiths",
+      "punkte": "5187600"
+    },
+    {
+      "rang": "35",
+      "name": "Draurg v2",
+      "punkte": "5170540"
+    },
+    {
+      "rang": "36",
+      "name": "Eisen024",
+      "punkte": "5157450"
+    },
+    {
+      "rang": "37",
+      "name": "Alex00392",
+      "punkte": "5050590"
+    },
+    {
+      "rang": "38",
+      "name": "Gubalibre",
+      "punkte": "5021900"
+    },
+    {
+      "rang": "39",
+      "name": "Icey786",
+      "punkte": "5003940"
+    },
+    {
+      "rang": "38",
+      "name": "Gubalibre",
+      "punkte": "5021900"
+    },
+    {
+      "rang": "39",
+      "name": "Icey786",
+      "punkte": "5003940"
+    },
+    {
+      "rang": "40",
+      "name": "Optimus Bob",
+      "punkte": "4956800"
+    },
+    {
+      "rang": "41",
+      "name": "Tomatofake",
+      "punkte": "4937400"
+    },
+    {
+      "rang": "42",
+      "name": "Jiintan",
+      "punkte": "4924570"
+    },
+    {
+      "rang": "41",
+      "name": "Tomatofake",
+      "punkte": "4937400"
+    },
+    {
+      "rang": "42",
+      "name": "Jiintan",
+      "punkte": "4924570"
+    },
+    {
+      "rang": "43",
+      "name": "Noxnanni",
+      "punkte": "4877930"
+    },
+    {
+      "rang": "44",
+      "name": "Diniz Infaaaa",
+      "punkte": "4834640"
+    },
+    {
+      "rang": "45",
+      "name": "O AÇOUGUEIRO",
+      "punkte": "4782410"
+    },
+    {
+      "rang": "46",
+      "name": "Everton 123456",
+      "punkte": "4702600"
+    },
+    {
+      "rang": "44",
+      "name": "Diniz Infaaaa",
+      "punkte": "4834640"
+    },
+    {
+      "rang": "45",
+      "name": "O AÇOUGUEIRO",
+      "punkte": "4782410"
+    },
+    {
+      "rang": "46",
+      "name": "Everton 123456",
+      "punkte": "4702600"
+    },
+    {
+      "rang": "47",
+      "name": "Griffeyga",
+      "punkte": "4699330"
+    },
+    {
+      "rang": "48",
+      "name": "Rodrigo",
+      "punkte": "4686000"
+    },
+    {
+      "rang": "49",
+      "name": "СТРАНHIK",
+      "punkte": "4676890"
+    },
+    {
+      "rang": "47",
+      "name": "Griffeyga",
+      "punkte": "4699330"
+    },
+    {
+      "rang": "48",
+      "name": "Rodrigo",
+      "punkte": "4686000"
+    },
+    {
+      "rang": "49",
+      "name": "СТРАНHIK",
+      "punkte": "4676890"
+    },
+    {
+      "rang": "50",
+      "name": "Reflexx",
+      "punkte": "4605800"
+    },
+    {
+      "rang": "51",
+      "name": "Gabi Vampira",
+      "punkte": "4597110"
+    },
+    {
+      "rang": "53",
+      "name": "Juliamiao",
+      "punkte": "4497810"
+    },
+    {
+      "rang": "54",
+      "name": "Baby Bax Baba Bax",
+      "punkte": "4443030"
+    },
+    {
+      "rang": "55",
+      "name": "chalako77",
+      "punkte": "4347760"
+    },
+    {
+      "rang": "56",
+      "name": "S o s t e r",
+      "punkte": "4268470"
+    },
+    {
+      "rang": "57",
+      "name": "Rico 2026",
+      "punkte": "4132420"
+    },
+    {
+      "rang": "58",
+      "name": "Dani Earth",
+      "punkte": "4084830"
+    },
+    {
+      "rang": "55",
+      "name": "chalako77",
+      "punkte": "4347760"
+    },
+    {
+      "rang": "56",
+      "name": "S o s t e r",
+      "punkte": "4268470"
+    },
+    {
+      "rang": "57",
+      "name": "Rico 2026",
+      "punkte": "4132420"
+    },
+    {
+      "rang": "58",
+      "name": "Dani Earth",
+      "punkte": "4084830"
+    },
+    {
+      "rang": "59",
+      "name": "Andressa MD",
+      "punkte": "4040030"
+    },
+    {
+      "rang": "60",
+      "name": "DUNGEON KEEPER",
+      "punkte": "3977800"
+    },
+    {
+      "rang": "59",
+      "name": "Andressa MD",
+      "punkte": "4040030"
+    },
+    {
+      "rang": "60",
+      "name": "DUNGEON KEEPER",
+      "punkte": "3977800"
+    },
+    {
+      "rang": "61",
+      "name": "RubiA",
+      "punkte": "3962420"
+    },
+    {
+      "rang": "62",
+      "name": "Erdbeermarmelade",
+      "punkte": "3836470"
+    },
+    {
+      "rang": "63",
+      "name": "Fred67290",
+      "punkte": "3799060"
+    },
+    {
+      "rang": "64",
+      "name": "優奈Yuna",
+      "punkte": "3719040"
+    },
+    {
+      "rang": "63",
+      "name": "Fred67290",
+      "punkte": "3799060"
+    },
+    {
+      "rang": "64",
+      "name": "優奈Yuna",
+      "punkte": "3719040"
+    },
+    {
+      "rang": "65",
+      "name": "73Katy",
+      "punkte": "3635280"
+    },
+    {
+      "rang": "66",
+      "name": "ImpAugustus",
+      "punkte": "3628960"
+    },
+    {
+      "rang": "67",
+      "name": "BlackHeiX",
+      "punkte": "3575010"
+    },
+    {
+      "rang": "66",
+      "name": "ImpAugustus",
+      "punkte": "3628960"
+    },
+    {
+      "rang": "67",
+      "name": "BlackHeiX",
+      "punkte": "3575010"
+    },
+    {
+      "rang": "68",
+      "name": "Inlv1",
+      "punkte": "3565610"
+    },
+    {
+      "rang": "69",
+      "name": "Lover Of Manguaça",
+      "punkte": "3435000"
+    },
+    {
+      "rang": "70",
+      "name": "AJ die Beste",
+      "punkte": "3405030"
+    },
+    {
+      "rang": "69",
+      "name": "Lover Of Manguaça",
+      "punkte": "3435000"
+    },
+    {
+      "rang": "70",
+      "name": "AJ die Beste",
+      "punkte": "3405030"
+    },
+    {
+      "rang": "71",
+      "name": "Itamar1130",
+      "punkte": "3399610"
+    },
+    {
+      "rang": "72",
+      "name": "Baziinga",
+      "punkte": "3399230"
+    },
+    {
+      "rang": "73",
+      "name": "AndreResende",
+      "punkte": "3379640"
+    },
+    {
+      "rang": "77",
+      "name": "Jazzcat78",
+      "punkte": "3338820"
+    },
+    {
+      "rang": "72",
+      "name": "Baziinga",
+      "punkte": "3399230"
+    },
+    {
+      "rang": "73",
+      "name": "AndreResende",
+      "punkte": "3379640"
+    },
+    {
+      "rang": "74",
+      "name": "Jazzcat78",
+      "punkte": "3338820"
+    },
+    {
+      "rang": "75",
+      "name": "LaLaLanD",
+      "punkte": "3047890"
+    },
+    {
+      "rang": "76",
+      "name": "Valério",
+      "punkte": "2772810"
+    },
+    {
+      "rang": "77",
+      "name": "Hassleham",
+      "punkte": "2734410"
+    },
+    {
+      "rang": "75",
+      "name": "LaLaLanD",
+      "punkte": "3047890"
+    },
+    {
+      "rang": "76",
+      "name": "Valério",
+      "punkte": "2772810"
+    },
+    {
+      "rang": "77",
+      "name": "Hassleham",
+      "punkte": "2734410"
+    },
+    {
+      "rang": "73",
+      "name": "Millanoo",
+      "punkte": "2618400"
+    },
+    {
+      "rang": "79",
+      "name": "Outerspace Chase",
+      "punkte": "2500200"
+    },
+    {
+      "rang": "80",
+      "name": "Lawima",
+      "punkte": "2472220"
+    }
+  ]
+}

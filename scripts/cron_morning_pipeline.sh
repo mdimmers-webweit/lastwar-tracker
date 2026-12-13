@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Mo–Sa 05:00: Capture + Analyze + Maintain
-# - Montag: nur Spende + Kills
-# - Di–Sa: Kills → Season → VS(Vortag) → Spende einzeln (VS-Fail blockiert Spende nicht)
+# Di–Sa 05:00: Capture + Analyze + Maintain (Montag: No-Op — kein Capture)
+# - Di–Sa: VS(Vortag) + Spende + Season(soft) + Presence(soft)
+# - Kills nur Donnerstag
+# - THP/Wachstum nur Freitag (Drive)
 #
 # Logging: nur stdout (Cron leitet nach cron.log um) — kein tee-Doppel.
 set -euo pipefail
@@ -20,8 +21,12 @@ run_cap() {
   local rc=$?
   set -e
   log "← capture $mode exit=$rc"
+  STEP_ARGS+=(--step "capture:$mode=$rc")
   return "$rc"
 }
+
+STEP_ARGS=()
+START_EPOCH="$(date +%s)"
 
 # 1=Mo … 7=So (Europe/Berlin)
 DOW="$(
@@ -33,60 +38,69 @@ PY
 
 log "=== Cron morning pipeline start (dow=$DOW) ==="
 
+# Montag: kein Capture (Spende/VS/Kills laufen Di–So bzw. Do+So)
+if [[ "$DOW" -eq 1 ]]; then
+  log "Montag: Skip (kein Capture, kein Analyze)"
+  log "=== Cron morning pipeline done (skip) ==="
+  exit 0
+fi
+
+# Sonntag gehört in cron_sunday_prereset.sh, nicht hier
+if [[ "$DOW" -eq 7 ]]; then
+  log "Sonntag: Skip morning — Pre-Reset-Script zuständig"
+  log "=== Cron morning pipeline done (skip) ==="
+  exit 0
+fi
+
 python3 scripts/adb_ensure.py --check || true
 
-cap_rc=0
-an_rc=0
-
-if [[ "$DOW" -eq 1 ]]; then
-  log "Montag: Capture nur kills + donations"
-  unset LASTWAR_VS_ONLY_DATE || true
-  run_cap kills || cap_rc=1
-  run_cap donations || cap_rc=1
-
-  set +e
-  python3 lastwar_analyze.py --mode kills
-  ak_rc=$?
-  python3 lastwar_analyze.py --mode donations
-  ad_rc=$?
-  python3 lastwar_analyze.py --mode thp
-  set -e
-  if [[ "$ak_rc" -ne 0 || "$ad_rc" -ne 0 ]]; then
-    an_rc=1
-  fi
-  log "analyze kills=$ak_rc donations=$ad_rc"
-else
-  VORTAG="$(
-    python3 - <<'PY'
+VORTAG="$(
+  python3 - <<'PY'
 from datetime import timedelta
 from src.capture.base import game_date_at, game_now
 print((game_date_at(game_now()) - timedelta(days=1)).isoformat())
 PY
-  )"
-  export LASTWAR_VS_ONLY_DATE="$VORTAG"
-  log "Di–Sa: einzeln, LASTWAR_VS_ONLY_DATE=$LASTWAR_VS_ONLY_DATE"
+)"
+export LASTWAR_VS_ONLY_DATE="$VORTAG"
+log "Di–Sa: LASTWAR_VS_ONLY_DATE=$LASTWAR_VS_ONLY_DATE"
 
-  # Einzeln: VS-Fail darf Spende nicht verhindern
+cap_rc=0
+
+# Kills nur Donnerstag
+if [[ "$DOW" -eq 4 ]]; then
   run_cap kills || cap_rc=1
-  run_cap season || true   # Offseason → oft skip/ok
-  run_cap vs || cap_rc=1
-  run_cap donations || cap_rc=1
-
-  set +e
-  python3 lastwar_analyze.py --mode all
-  an_rc=$?
-  python3 lastwar_analyze.py --mode thp
-  set -e
-  log "analyze exit=$an_rc"
 fi
+
+run_cap season || true   # Offseason → oft skip/ok
+run_cap vs || cap_rc=1
+run_cap donations || cap_rc=1
+run_cap presence || true
+
+set +e
+python3 lastwar_analyze.py --mode all
+an_rc=$?
+STEP_ARGS+=(--step "analyze=$an_rc")
+# THP/Wachstum nur Freitag
+if [[ "$DOW" -eq 5 ]]; then
+  log "Freitag: THP/Wachstum aus Drive"
+  python3 lastwar_analyze.py --mode thp
+  thp_rc=$?
+  STEP_ARGS+=(--step "analyze:thp=$thp_rc")
+fi
+set -e
+log "analyze exit=$an_rc"
 
 set +e
 python3 lastwar_maintain.py
 mt_rc=$?
 set -e
 log "maintain exit=$mt_rc"
+STEP_ARGS+=(--step "maintain=$mt_rc")
 
 log "=== Cron morning pipeline done (cap=$cap_rc an=$an_rc mt=$mt_rc) ==="
+python3 scripts/health_check.py || log "Health-Check: Lücken gemeldet"
+python3 scripts/notify_pipeline.py --pipeline "Morning-Pipeline (dow=$DOW)" \
+  --since "$START_EPOCH" "${STEP_ARGS[@]}" || log "notify_pipeline fehlgeschlagen"
 if [[ "$cap_rc" -ne 0 || "$an_rc" -ne 0 ]]; then
   exit 1
 fi

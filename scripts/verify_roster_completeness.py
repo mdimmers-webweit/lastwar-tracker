@@ -9,8 +9,9 @@ After members/OCR/Base updates, run::
 Alliance size varies — there is **no** fixed Active headcount target.
 
 Exit 0 when every real OCR name is on Base with Active=1 (minus known
-leavers and obvious OCR junk). Exit 1 only when the missing-name list is
-non-empty. Active count alone is never pass/fail criteria.
+leavers and obvious OCR junk). Exit 3 when the missing-name list is
+non-empty; exit 1 when the audit itself crashed (e.g. Sheet error).
+Active count alone is never pass/fail criteria.
 """
 
 from __future__ import annotations
@@ -37,6 +38,9 @@ from src.analyze.base import (  # noqa: E402
     name_key,
     resolve_ocr_name,
 )
+
+# Exit 3 = Audit lief, Namen fehlen (Warnung). Exit 1 = Audit selbst kaputt (z. B. Sheet-Fehler).
+EXIT_MISSING = 3
 
 # Alliance-owned result prefixes (not opponent ladders).
 DEFAULT_PREFIXES = ("staerke_spende", "vs_rang", "staerke_kills")
@@ -240,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
             f"FAIL: {len(missing)} name(s) in OCR not Active on Base "
             f"(Active={active_n}; fix missing list, not headcount)."
         )
-        return 1
+        return EXIT_MISSING
 
     print(
         f"OK: roster complete — zero missing OCR names "

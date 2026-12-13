@@ -37,7 +37,7 @@ Presence läuft separat (Cron: soft-fail), damit ein Geschenk-/Mitglieder-Proble
 ## Presence im Detail
 
 - **Capture** (`src/capture/presence.py`): Allianz → Mitglieder (Last-Online-Texte) und Allianzgeschenk (Feed scrollen).
-- **Analyze** (`src/analyze/presence.py`): Offline-Stunden parsen (`vor N Std` / Min / online); Geschenk-Events Namen zuordnen; Flag ab **12h** offline.
-- **Dashboard**: Block `presence` in `dashboard.json` via `scripts/export_dashboard_json.py` → Overview-Widgets + Tab **Präsenz**.
+- **Analyze** (`src/analyze/presence.py`): Offline-Stunden parsen (`vor N Std` / Min / Tag / online, auch eng `Vor8Std.`); Geschenk-Events Namen zuordnen; Flag ab **≥8h** offline. Historie in `results/presence_history.json` (ein Snapshot je `members_online` Result) → Abwesenheitszähler pro ISO-/VS-Woche.
+- **Dashboard**: Block `presence` in `dashboard.json` via `scripts/export_dashboard_json.py` → Overview-Widgets (Offline, Abwesenheiten ≥8h/Woche, VS-Zyklus-Total) + Tab **Präsenz**.
 
 Mitgliederliste **`DawN - Base`** kommt weiter aus **Kills** (Active + neue Namen; nur Spalten A–C), nicht aus Presence.

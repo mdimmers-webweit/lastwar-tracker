@@ -10,7 +10,7 @@ Immer aus dem Projekt-Root `~/lastwar` arbeiten (nicht aus `src/`).
 
 ```bash
 # Capture
-python3 lastwar_capture.py --mode all|kills|donations|vs|season|presence|pre-dawn [--debug] [--dry-run]
+python3 lastwar_capture.py --mode all|kills|donations|vs|season|presence|members-online|pre-dawn [--debug] [--dry-run]
 python3 lastwar_capture.py --test-notify
 
 # Analyze
@@ -39,14 +39,16 @@ Storybook (Workflows/Cron/Dashboard): `docs/storybook/`.
 - Namens-Matching: `name_key()` + Similarity; Korrekturen via Sheet *Name Corrections* / `config/name_corrections.json`
 - Sheet-Zugriff fest über `SHEET_ID` in `src/analyze/base.py` (nicht per Name öffnen)
 - Vision-Modell: `claude-haiku-4-5` nur bei unklaren lokalen OCR-Ergebnissen
-- Cron (`scripts/crontab`): **Mo kein Capture**; Di–Sa 05:00 Morning (VS Vortag + Spende + Season/Presence soft; **Kills nur Do**; **THP Fr**); So 30 Min vor Reset (VS + Spende + Kills + Season/Presence). Details: `docs/storybook/02-cron.md`
-- **Nacht-Cron ist primär.** Tagsüber / Wettrüsten / manuelles Spielen: **kein Capture ohne explizites OK** (force-stop killt laufende Kämpfe). Bei Bedarf `LASTWAR_NO_RESTART=1` (kein force-stop/Restart, Spiel bleibt nach Capture an).
+- Cron (`scripts/crontab`): **Mo kein Night-Pipeline-Capture**; Di–Sa 05:00 Morning (VS Vortag + Spende + Season/Presence soft; **Kills nur Do**; **THP Fr**); So 30 Min vor Reset (VS + Spende + Kills + Season/Presence); **täglich 01/09/17** `members-online` (Last-Online, soft). Details: `docs/storybook/02-cron.md`
+- Offline-Flag / Abwesenheiten: **≥8h**; Historie `results/presence_history.json`
+- **Nacht-Cron ist primär** für VS/Spende/Kills. Last-Online-8h-Cron ist freigegeben. Anderes Capture tagsüber / Wettrüsten nur mit explizitem OK (force-stop killt laufende Kämpfe). Bei Bedarf `LASTWAR_NO_RESTART=1` (kein force-stop/Restart, Spiel bleibt nach Capture an).
 
 ## Secrets / Runtime (nicht committen, nicht anfassen ohne Bedarf)
 
 `config/api_key.txt`, `config/google_service_account.json`, `config/notify.json` — Geheimnisse.
 Laufzeit: `captures/`, `screenshots/`, `results/`, `*.log`, `capture.lock`.
-Env: `LASTWAR_TABLET_IP` (Default `192.168.178.167`), `LASTWAR_TABLET_PORT` (Wireless-ADB, Default `37485`, kann nach Reboot wechseln); `LASTWAR_NO_RESTART=1` für Play-Fenster ohne force-stop.
+**Host (dieser Pi):** Hostname `lastwar-pi`, LAN `192.168.178.119` (FritzBox-Dauerlease, MAC `2C:CF:67:D3:EE:C1`). Cursor/SSH: `lastwar-pi.local`, `lastwar-pi.fritz.box` oder `.119` — SSH-Host steht auf dem **Client-PC**, nicht im Repo. Nach DHCP-/Strom-Wechsel Cursor Remote neu verbinden.
+Env (Tablet, nicht Pi): `LASTWAR_TABLET_IP` (Default `192.168.178.167`), `LASTWAR_TABLET_PORT` (Wireless-ADB, Default `37485`, kann nach Reboot wechseln); `LASTWAR_NO_RESTART=1` für Play-Fenster ohne force-stop. **Nie** `LASTWAR_TABLET_IP` auf die Pi-IP `.119` setzen.
 
 ## Beim Ändern beachten
 

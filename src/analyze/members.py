@@ -159,6 +159,28 @@ def _match_existing_member(
     return match_ocr_to_member(key, existing_keys, threshold=SIM_THRESHOLD)
 
 
+def _duplicate_alias_keys(
+    names_by_key: dict[str, str],
+    corrections: dict[str, str],
+) -> set[str]:
+    """Sheet-Zeilen, deren Name nur OCR-Alias eines *anderen* Base-Members ist.
+
+    Beispiel: ``MarcH`` steht noch in Base, kanonisch ist ``MarchH`` (Name
+    Corrections). Similarity matcht ``march``/``marchh`` absichtlich nicht
+    (Prefix-Schutz wie ``lolop13``/``lolop132``) — ohne diese Markierung könnte
+    die Alias-Zeile wieder Active=1 werden oder parallel existieren.
+    """
+    dupes: set[str] = set()
+    for key, display in names_by_key.items():
+        canonical = resolve_ocr_name(display, corrections)
+        if not canonical:
+            continue
+        ckey = name_key(canonical)
+        if ckey and ckey != key and ckey in names_by_key:
+            dupes.add(key)
+    return dupes
+
+
 def _plan_name_renames(
     names_by_key: dict[str, str],
     row_of: dict[str, int],
@@ -177,6 +199,10 @@ def _plan_name_renames(
             continue
 
         ckey = name_key(canonical)
+        # Kanonischer Name schon als eigene Zeile vorhanden (z. B. MarcH + MarchH):
+        # nicht umbenennen → sonst doppelter Anzeigename; Alias-Zeile bleibt inaktiv.
+        if ckey in names_by_key and ckey != key:
+            continue
         if ckey in canonical_owner and canonical_owner[ckey] != key:
             continue
 
@@ -236,6 +262,14 @@ def plan_member_update() -> dict:
     corrections = load_name_corrections()
     alias_lookup = _build_alias_lookup(names_by_key, row_of, corrections)
     name_renames = _plan_name_renames(names_by_key, row_of, corrections)
+    alias_dupes = _duplicate_alias_keys(names_by_key, corrections)
+    if alias_dupes:
+        log(
+            "OCR-Alias-Duplikate in Base (bleiben inaktiv): "
+            + ", ".join(
+                sorted(names_by_key[k] for k in alias_dupes if k in names_by_key)
+            )
+        )
 
     # gesehene Member-Keys (aktuellster Tag) auf bestehende Member abbilden.
     # Fuer Aktiv/Inaktiv und Neuzugaenge zaehlt nur der juengste Kills-Tag.
@@ -244,7 +278,7 @@ def plan_member_update() -> dict:
     seen_member_keys: set[str] = set()
     for skey, info in seen.items():
         match = _match_existing_member(skey, alias_lookup, existing_keys)
-        if not match:
+        if not match or match in alias_dupes:
             continue
         if _has_rank(_role_of.get(match, "")) or _has_rank(info.get("role", "")):
             seen_member_keys.add(match)
@@ -255,6 +289,21 @@ def plan_member_update() -> dict:
     for skey, info in seen.items():
         if _match_existing_member(skey, alias_lookup, existing_keys):
             continue
+        # Belt-and-suspenders: Correction-Ziel liegt schon in Base (auch wenn
+        # Similarity Prefix-Paare wie MarcH/MarchH ablehnt).
+        canon = resolve_ocr_name(info.get("display", ""), corrections)
+        ckey = name_key(canon) if canon else ""
+        if ckey and (
+            ckey in names_by_key
+            or _match_existing_member(ckey, alias_lookup, existing_keys)
+        ):
+            match = _match_existing_member(ckey, alias_lookup, existing_keys) or (
+                ckey if ckey in names_by_key else None
+            )
+            if match and match not in alias_dupes:
+                if _has_rank(_role_of.get(match, "")) or _has_rank(info.get("role", "")):
+                    seen_member_keys.add(match)
+            continue
         if _has_rank(info.get("role", "")):
             new_candidates[skey] = info
 
@@ -262,11 +311,33 @@ def plan_member_update() -> dict:
     merged_new: dict[str, dict] = {}
     for skey, info in sorted(new_candidates.items(), key=lambda kv: -kv[1]["freq"]):
         match = _match_existing_member(skey, alias_lookup, list(merged_new.keys()))
+        if not match:
+            # Prefix-OCR-Varianten (MarcH vs MarchH) ohne Base-Treffer mergen:
+            # gleicher Correction-Kanon → ein Neuzugang (längerer/korrigierter Name).
+            canon = resolve_ocr_name(info.get("display", ""), corrections)
+            ckey = name_key(canon) if canon else ""
+            if ckey:
+                for mk, minfo in merged_new.items():
+                    m_canon = resolve_ocr_name(minfo.get("display", ""), corrections)
+                    if name_key(m_canon) == ckey:
+                        match = mk
+                        break
         if match:
             merged_new[match]["freq"] += info["freq"]
             if info.get("role"):
                 votes = merged_new[match].setdefault("_role_votes", {})
                 votes[info["role"]] = votes.get(info["role"], 0) + info["freq"]
+            # Bevorzuge den korrigierten/kanonischen Anzeigenamen
+            canon = resolve_ocr_name(info.get("display", ""), corrections)
+            if canon and canon.strip() != merged_new[match].get("display", "").strip():
+                if name_key(canon) == name_key(
+                    resolve_ocr_name(merged_new[match].get("display", ""), corrections)
+                ):
+                    # längerer Key meist vollständiger (MarchH > MarcH)
+                    if len(name_key(canon)) >= len(
+                        name_key(merged_new[match].get("display", ""))
+                    ):
+                        merged_new[match]["display"] = canon.strip()
         else:
             merged_new[skey] = dict(info)
             if info.get("role"):
@@ -284,8 +355,12 @@ def plan_member_update() -> dict:
         k: v for k, v in merged_new.items() if _has_rank(v.get("role", ""))
     }
 
-    activate   = [k for k in existing_keys if k in seen_member_keys]
-    deactivate = [k for k in existing_keys if k not in seen_member_keys]
+    activate = [
+        k for k in existing_keys if k in seen_member_keys and k not in alias_dupes
+    ]
+    deactivate = [
+        k for k in existing_keys if k not in seen_member_keys or k in alias_dupes
+    ]
 
     # Rang (Spalte A) aus Kills-Badge-OCR: häufigster R1–R5 pro Roster-Member.
     role_votes: dict[str, dict[str, int]] = {}

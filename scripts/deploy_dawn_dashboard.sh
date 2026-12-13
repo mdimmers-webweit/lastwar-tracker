@@ -8,7 +8,36 @@ REMOTE="${DAWN_DASHBOARD_DEPLOY_REMOTE:-git@github.com:mdimmers-webweit/lastwar-
 BRANCH="${DAWN_DASHBOARD_DEPLOY_BRANCH:-main}"
 
 cd "$ROOT"
-python3 scripts/export_dashboard_json.py
+# Export rc 3 = degraded (CSV-Fallback/Presence ohne Roster); Sheet-429 nach
+# Retries = alte data/. In beiden Fällen UI publizieren, aber am Ende exit 3
+# (EXIT_STALE), damit Maintain/Cron nicht ✓ melden.
+EXIT_STALE=3
+stale=0
+set +e
+export_out="$(python3 scripts/export_dashboard_json.py 2>&1)"
+export_rc=$?
+set -e
+printf '%s\n' "$export_out"
+if [[ "$export_rc" -eq 3 ]]; then
+  echo "deploy_dawn_dashboard: export degraded — publishing, but reporting stale" >&2
+  stale=1
+elif [[ "$export_rc" -ne 0 ]]; then
+  if printf '%s' "$export_out" | grep -qiE '429|Quota exceeded|RATE_LIMIT'; then
+    echo "deploy_dawn_dashboard: export failed (Sheet 429) — publishing UI with existing data/, reporting stale" >&2
+    stale=1
+  else
+    echo "deploy_dawn_dashboard: export failed (rc=$export_rc)" >&2
+    exit "$export_rc"
+  fi
+fi
+
+finish() {
+  if [[ "$stale" -eq 1 ]]; then
+    echo "deploy_dawn_dashboard: DONE but data STALE (export rc=$export_rc)" >&2
+    exit "$EXIT_STALE"
+  fi
+  exit 0
+}
 
 if [[ ! -d "$REPO_DIR/.git" ]]; then
   rm -rf "$REPO_DIR"
@@ -53,8 +82,9 @@ cd "$REPO_DIR"
 git add -A
 if git diff --cached --quiet; then
   echo "deploy_dawn_dashboard: no changes"
-  exit 0
+  finish
 fi
 git -c user.email='lastwar-bot@local' -c user.name='lastwar-bot' commit -m "Update Ops dashboard snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
 git push origin "HEAD:$BRANCH"
 echo "deploy_dawn_dashboard: pushed → https://lastwar-dawn-important-links.pages.dev/"
+finish

@@ -19,6 +19,7 @@ from difflib import SequenceMatcher
 import anthropic
 import gspread
 from google.oauth2 import service_account
+from gspread.http_client import HTTPClient
 from PIL import Image
 
 # ============================================================
@@ -75,13 +76,33 @@ def log(msg: str) -> None:
 _CLIENT      = None
 _SPREADSHEET = None
 
+# Read-Quota ist pro Minute — Wartezeiten summieren sich auf >2 min.
+SHEETS_RETRY_WAITS = (5, 15, 30, 65, 65)
+_RETRY_STATUS = {408, 429, 500, 502, 503, 504}
+
+
+class RetryHTTPClient(HTTPClient):
+    """gspread-HTTP-Client mit begrenztem Backoff bei 429/5xx."""
+
+    def request(self, *args, **kwargs):
+        for attempt, wait in enumerate((*SHEETS_RETRY_WAITS, None), start=1):
+            try:
+                return super().request(*args, **kwargs)
+            except gspread.exceptions.APIError as exc:
+                code = getattr(exc, "code", None)
+                if wait is None or code not in _RETRY_STATUS:
+                    raise
+                log(f"Sheets API {code} – Retry {attempt}/{len(SHEETS_RETRY_WAITS)} in {wait}s")
+                time.sleep(wait)
+
+
 def get_spreadsheet():
     global _CLIENT, _SPREADSHEET
     if _SPREADSHEET is None:
         creds        = service_account.Credentials.from_service_account_file(
             GOOGLE_SERVICE_ACCOUNT, scopes=SCOPES
         )
-        _CLIENT      = gspread.authorize(creds)
+        _CLIENT      = gspread.authorize(creds, http_client=RetryHTTPClient)
         _SPREADSHEET = _CLIENT.open_by_key(SHEET_ID)
         log(f"Spreadsheet verbunden: {_SPREADSHEET.title} ✓")
     return _SPREADSHEET

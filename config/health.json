@@ -1,0 +1,6 @@
+{
+  "_comment": "Bekannte Ausnahmen je Workflow (Result-Prefix). members_online: R4-Titeltraeger erscheinen nur als Karte ohne Online-Zeit.",
+  "exempt": {
+    "members_online": ["DUNGEON KEEPER", "GrummelGriesgram", "Lana 67", "Icey786"]
+  }
+}

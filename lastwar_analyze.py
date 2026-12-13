@@ -9,8 +9,9 @@ Modi:
   --mode members   Members Sheet (aus Kills-OCR)
   --mode kills     OCR + Kills Sheet
   --mode season    OCR + Saisonbeitrags-Tabs
+  --mode presence  Last-Online + Allianzgeschenk OCR
   --mode thp       DS-THP aus Google Drive (neue KW)
-  --mode all       Alles außer thp (Standard)
+  --mode all       Alles außer thp (Standard; inkl. presence)
 """
 
 import argparse
@@ -22,19 +23,19 @@ from pathlib import Path
 from src.analyze.base import log
 
 
-def _export_and_deploy_dashboard() -> None:
-    """Sheet-Snapshot nach Pages (/dashboard/) — nach Sheet-Updates."""
+def _export_and_deploy_dashboard() -> int:
+    """Sheet-Snapshot nach Pages (/dashboard/) — nach Sheet-Updates. Exit-Code des Deploys."""
     script = Path(__file__).resolve().parent / "scripts" / "deploy_dawn_dashboard.sh"
     if not script.is_file():
         log(f"Dashboard-Deploy fehlt: {script}")
-        return
+        return 1
     log("Dashboard Export + Pages-Deploy …")
     result = subprocess.run(
         ["bash", str(script)],
         cwd=str(script.parent.parent),
         capture_output=True,
         text=True,
-        timeout=600,
+        timeout=900,
     )
     if result.stdout:
         for line in result.stdout.strip().splitlines()[-12:]:
@@ -42,8 +43,9 @@ def _export_and_deploy_dashboard() -> None:
     if result.returncode != 0:
         err = (result.stderr or result.stdout or "").strip()[-500:]
         log(f"Dashboard-Deploy Fehler (exit {result.returncode}): {err}")
-        return
+        return result.returncode
     log("Dashboard Deploy ✓")
+    return 0
 
 
 def _verify_roster_completeness() -> int:
@@ -58,7 +60,7 @@ def _verify_roster_completeness() -> int:
         cwd=str(script.parent.parent),
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=420,
     )
     for stream in (result.stdout, result.stderr):
         if not stream:
@@ -73,7 +75,7 @@ def main() -> int:
     p.add_argument(
         "--mode",
         choices=[
-            "members", "kills", "donations", "vs", "season",
+            "members", "kills", "donations", "vs", "season", "presence",
             "thp", "ocr-issues", "sync-corrections", "roster", "all",
         ],
         default="all",
@@ -118,11 +120,17 @@ def main() -> int:
             log("=== Analyze: Saisonbeiträge ===")
             rebuild_season_sheets()
 
+        if args.mode in ("presence", "all"):
+            from src.analyze.presence import rebuild_presence_results
+            log("=== Analyze: Presence (Last-Online + Geschenke) ===")
+            rebuild_presence_results()
+
         if args.mode == "thp":
             from src.analyze.thp_drive import rebuild_thp_from_drive
             log("=== Analyze: THP (Drive DS-THP-KW) ===")
             rebuild_thp_from_drive(weeks=args.weeks, force=args.force)
-            _export_and_deploy_dashboard()
+            if _export_and_deploy_dashboard() != 0:
+                return 1
 
         if args.mode in ("ocr-issues", "all"):
             from src.analyze.ocr_tools import rebuild_ocr_issues_sheet, rebuild_corrections_sheet

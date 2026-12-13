@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Sonntag: alles 30 Min vor Wochen-Reset (MESZ 03:30 / MEZ 02:30).
+# Sonntag: VS + Spende + Kills (+ Season/Presence) 30 Min vor Wochen-Reset
+# (MESZ 03:30 / MEZ 02:30). Kein VS-Event am Sonntag im Spiel, aber Capture
+# vor Reset für den abgeschlossenen Samstag / Wochenabschluss.
+# THP/Wachstum: Freitag (morning pipeline), nicht hier.
 # Cron ruft 02:30 und 03:30 auf — Guard läuft nur im richtigen Fenster.
 # Modi einzeln: ein Fail blockiert die restlichen Captures nicht.
 set -euo pipefail
@@ -18,8 +21,11 @@ run_cap() {
   local rc=$?
   set -e
   log "← capture $mode exit=$rc"
+  STEP_ARGS+=(--step "capture:$mode=$rc")
   return "$rc"
 }
+
+STEP_ARGS=()
 
 TARGET="$(
   python3 - <<'PY'
@@ -35,6 +41,7 @@ PY
 )" || exit 0
 
 log "=== Cron Sunday pre-reset start (target $TARGET) ==="
+START_EPOCH="$(date +%s)"
 
 python3 scripts/adb_ensure.py --check || true
 unset LASTWAR_VS_ONLY_DATE || true
@@ -44,17 +51,21 @@ run_cap kills || cap_rc=1
 run_cap season || true
 run_cap vs || cap_rc=1
 run_cap donations || cap_rc=1
+run_cap presence || true
 
 set +e
 python3 lastwar_analyze.py --mode all
 an_rc=$?
-python3 lastwar_analyze.py --mode thp
 python3 lastwar_maintain.py
 mt_rc=$?
 set -e
 log "analyze=$an_rc maintain=$mt_rc"
+STEP_ARGS+=(--step "analyze=$an_rc" --step "maintain=$mt_rc")
 
 log "=== Cron Sunday pre-reset done (cap=$cap_rc) ==="
+python3 scripts/health_check.py || log "Health-Check: Lücken gemeldet"
+python3 scripts/notify_pipeline.py --pipeline "Sonntag Pre-Reset" \
+  --since "$START_EPOCH" "${STEP_ARGS[@]}" || log "notify_pipeline fehlgeschlagen"
 if [[ "$cap_rc" -ne 0 || "$an_rc" -ne 0 ]]; then
   exit 1
 fi

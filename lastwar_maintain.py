@@ -718,7 +718,7 @@ def _verify_roster_completeness() -> int:
         cwd=str(script.parent.parent),
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=420,
     )
     for stream in (result.stdout, result.stderr):
         if not stream:
@@ -741,8 +741,11 @@ def main() -> int:
         ensure_ds_master_latest_thp()
         _ensure_missing_entries()
         _delete_dashboard_tab()
-        _export_and_deploy_dashboard()
+        deploy_rc = _export_and_deploy_dashboard()
         roster_rc = _verify_roster_completeness()
+        if deploy_rc != 0:
+            log(f"Maintain FEHLER: Dashboard-Deploy exit {deploy_rc} (kein ✓)")
+            return 1
         if roster_rc != 0:
             log("Maintain mit Roster-Warnung beendet")
             return roster_rc
@@ -754,19 +757,19 @@ def main() -> int:
         return 1
 
 
-def _export_and_deploy_dashboard() -> None:
-    """Sheet → dashboard.json → Cloudflare Pages (/dashboard/)."""
+def _export_and_deploy_dashboard() -> int:
+    """Sheet → dashboard.json → Cloudflare Pages (/dashboard/). Exit-Code des Deploys."""
     script = Path(__file__).resolve().parent / "scripts" / "deploy_dawn_dashboard.sh"
     if not script.is_file():
         log(f"Dashboard-Deploy fehlt: {script}")
-        return
+        return 1
     log("Dashboard Export + Pages-Deploy …")
     result = subprocess.run(
         ["bash", str(script)],
         cwd=str(script.parent.parent),
         capture_output=True,
         text=True,
-        timeout=600,
+        timeout=900,
     )
     if result.stdout:
         for line in result.stdout.strip().splitlines()[-15:]:
@@ -774,8 +777,9 @@ def _export_and_deploy_dashboard() -> None:
     if result.returncode != 0:
         err = (result.stderr or result.stdout or "").strip()[-500:]
         log(f"Dashboard-Deploy Fehler (exit {result.returncode}): {err}")
-        return
+        return result.returncode
     log("Dashboard Deploy ✓")
+    return 0
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 let DATA = null;
 
 const ROLE_OPTIONS = ["R5", "R4", "R3", "R2", "R1"];
-const CACHE_BUST = "20261020-watch-compact";
+const CACHE_BUST = "20261102-absences-8h";
 
 /** Save-Woche: eigenes Widget — Tages-VS über dieser Schwelle (Tracking). */
 const WATCH_SAVE_DAY_OVER = 15_000_000;
@@ -18,18 +18,23 @@ const SEASON_CATS = [
 
 /** Overview „Wenig aktiv“ — niedrigste Activity-% (5–10, Default 8). Config später. */
 const WENIG_AKTIV_COUNT = 8;
-/** v3: per-view filter fields (Kills tendenz/anstieg, VS flag only on VS/Overview). */
-const FILTER_STORAGE_KEY = "dawn-dashboard-filters-v3";
+/** v4: Overview-Filter für Presence (Offline/Geschenke); VS-Flag nur auf VS. */
+const FILTER_STORAGE_KEY = "dawn-dashboard-filters-v4";
 const PERIOD_STORAGE_KEY = "dawn-dashboard-period";
 
-/** Mitglieder-Filter: Overview/Gegner/Links/Config ohne Filterleiste. */
+/** Offline-Stunden-Schwellen für Overview-Presence-Filter. */
+const OFFLINE_HOUR_OPTIONS = [8, 12, 24, 48, 72];
+
+/** Mitglieder-Filter: Gegner/Links/Config ohne Filterleiste. Overview + Präsenz = Presence. */
 const FILTERABLE_VIEWS = new Set([
+  "overview",
   "kills",
   "donations",
   "vs",
   "season",
   "events",
   "activity",
+  "presence",
 ]);
 
 const COLLAPSE_STORAGE_KEY = "dawn-dashboard-collapse-v1";
@@ -44,6 +49,7 @@ let collapseState = null;
  *   search: string,
  *   killsTrend: string,
  *   killsSteep: string,
+ *   offlineMinHours: number,
  * }} DashboardFilters
  */
 /** @type {DashboardFilters} */
@@ -54,6 +60,7 @@ let filters = {
   search: "",
   killsTrend: "all",
   killsSteep: "all",
+  offlineMinHours: 8,
 };
 
 /** @type {"woche"|"gesamt"} */
@@ -71,13 +78,9 @@ const VS_SAVE_MIN = 7200000;
 const LEGACY_SAVE_12M = 12_000_000;
 
 /**
- * Per-week champion rules live on vs_weeks[].champion (see vs_weeks.json).
- * Punkte-Regeln oder manuell (z.B. Bestes Outfit):
- * - max_score — highest VS points in the active period (classic Push)
- * - day_min — list members with day score >= day_min
- * - save_exact_and_closest — exact day_target per day + week_agg over week_days
- *   (week_agg: closest_sum → Mo–Do sum closest to day_target)
- * - manual — free-text title + winners[] (not computed from VS points)
+ * Per-week champion rules: vs_weeks[].champions[] (legacy: .champion single).
+ * Messbar: max_score | day_min | save_exact_and_closest (aus VS).
+ * Nicht messbar: manual — Titel + winners[] aus Active-Roster (Checkbox).
  */
 const CHAMPION_DAY_INDEX = { mon: 0, tue: 1, wed: 2, thu: 3, fri: 4, sat: 5 };
 const CHAMPION_DAY_LABEL_DE = {
@@ -320,6 +323,7 @@ function defaultFilters() {
     search: "",
     killsTrend: "all",
     killsSteep: "all",
+    offlineMinHours: 8,
   };
 }
 
@@ -341,6 +345,8 @@ function sanitizeFilters(raw) {
   if (!["all", "up", "flat", "unknown"].includes(killsTrend)) killsTrend = "all";
   let killsSteep = String(raw.killsSteep ?? "all").toLowerCase();
   if (!["all", "steep", "mild", "flat"].includes(killsSteep)) killsSteep = "all";
+  let offlineMinHours = Number(raw.offlineMinHours);
+  if (!OFFLINE_HOUR_OPTIONS.includes(offlineMinHours)) offlineMinHours = 8;
   return {
     roles,
     activeOnly: Boolean(raw.activeOnly),
@@ -348,6 +354,7 @@ function sanitizeFilters(raw) {
     search: typeof raw.search === "string" ? raw.search : "",
     killsTrend,
     killsSteep,
+    offlineMinHours,
   };
 }
 
@@ -515,8 +522,8 @@ function memberMatchesFilters(m, view) {
   if (filters.activeOnly && !m.active) return false;
   if (filters.roles.length && !filters.roles.includes(m.role)) return false;
   if (filters.search.trim() && !nameMatchesSearch(m.name, filters.search)) return false;
-  // VS Flag nur auf Overview / VS
-  if (v === "overview" || v === "vs") {
+  // VS Flag nur auf VS-Tab (Overview-Filter dient Presence: Suche/Rolle/Active/Offline)
+  if (v === "vs") {
     if (filters.vsFlag === "ok" && m.vs_flag !== "OK") return false;
     if (filters.vsFlag === "below" && !/below/i.test(String(m.vs_flag || ""))) return false;
   }
@@ -608,13 +615,21 @@ function legendConfig() {
 }
 
 function activeVsWeekKey() {
+  // Live Spieltag-ISO-Woche hat Vorrang — Montag startet saubere Woche auch bei
+  // veraltetem Sheet-Meta (VSWeekYear/Number von letzter Woche).
+  const fromGame = isoWeekKey(currentGameDate());
   const meta = (DATA && DATA.meta) || {};
   const y = Number(meta.VSWeekYear);
   const w = Number(meta.VSWeekNumber);
-  if (Number.isFinite(y) && Number.isFinite(w) && y > 2000 && w >= 1 && w <= 53) {
+  if (
+    Number.isFinite(y) &&
+    Number.isFinite(w) &&
+    y === fromGame.year &&
+    w === fromGame.week
+  ) {
     return { year: y, week: w };
   }
-  return isoWeekKey(currentGameDate());
+  return fromGame;
 }
 
 function activeVsWeekMode() {
@@ -911,7 +926,82 @@ function vsWeekDayLabels() {
     const wk = isoWeekKey(d);
     return wk.year === refWeek.year && wk.week === refWeek.week;
   });
+  // Allgemeines VS-UI: Fallback auf vorhandene Spalten wenn Woche noch leer.
+  // Champion nutzt championWeekDayLabels() ohne Fallback.
   return inWeek.length ? inWeek : cols.filter((lab) => !!parseIsoDate(lab));
+}
+
+/** Nur Datums-Spalten der aktiven ISO-Woche — kein Vorwochen-Fallback (Champion-Reset). */
+function championWeekDayLabels() {
+  const block = sheetBlock("vs");
+  const cols = (block && block.columns) || [];
+  const refWeek = activeVsWeekKey();
+  return cols.filter((lab) => {
+    const d = parseIsoDate(lab);
+    if (!d) return false;
+    const wk = isoWeekKey(d);
+    return wk.year === refWeek.year && wk.week === refWeek.week;
+  });
+}
+
+/** Wochensumme strikt aus aktuellen Wochen-Tageswerten (kein vs_week_sum/vs_latest). */
+function championWeekSum(member) {
+  const labs = championWeekDayLabels();
+  if (!labs.length) return null;
+  let sum = 0;
+  let any = false;
+  for (const lab of labs) {
+    const v = memberVsDayPoints(member, lab);
+    if (v == null) continue;
+    sum += v;
+    any = true;
+  }
+  return any ? sum : null;
+}
+
+function championWeekHasScores() {
+  return championWeekDayLabels().length > 0;
+}
+
+function championNewWeekMessage() {
+  const wk = activeVsWeekKey();
+  return `Neue VS-Woche ${wk.year}-KW${String(wk.week).padStart(2, "0")} · noch keine Tageswerte`;
+}
+
+/**
+ * Below-quota flag from current ISO/VS-week day columns only — no vs_flag / Vorwoche.
+ * Same week boundary as Champion (championWeekDayLabels).
+ */
+function memberCurrentWeekBelowFlag(member) {
+  const labs = championWeekDayLabels();
+  if (!labs.length) return null;
+  let nDays = 0;
+  let nBelow = 0;
+  for (const lab of labs) {
+    const min = vsMinForGameDate(parseIsoDate(lab));
+    if (min <= 0) continue;
+    const pts = vsPointsAtLabel(member, lab);
+    if (pts == null || pts <= 0) continue;
+    nDays += 1;
+    if (pts < min) nBelow += 1;
+  }
+  if (!nDays || !nBelow) return null;
+  return `${nBelow}/${nDays} below`;
+}
+
+/** Unter Quote für „diese Woche“ — leer bis aktuelle Wochen-Spalten existieren. */
+function buildUnderQuotaThisWeek(members) {
+  if (!championWeekHasScores()) {
+    return { ready: false, list: [] };
+  }
+  const list = [];
+  for (const m of members) {
+    const flag = memberCurrentWeekBelowFlag(m);
+    if (!flag) continue;
+    list.push({ m, flag });
+  }
+  list.sort((a, b) => String(a.m.name).localeCompare(String(b.m.name), "de"));
+  return { ready: true, list };
 }
 
 function vsDayHeaderLabel(iso) {
@@ -1045,45 +1135,69 @@ function activeVsWeekEntry() {
   return { year: wk.year, week: wk.week, mode: activeVsWeekMode() };
 }
 
-/** Resolve champion rule for the active VS week (config or mode default). */
-function activeChampionRule() {
-  const entry = activeVsWeekEntry();
-  const raw = entry && entry.champion;
-  if (raw && typeof raw === "object") {
-    const type = String(raw.type || "").toLowerCase();
-    if (type === "save_exact_and_closest") {
-      const dayTarget = Number(raw.day_target);
-      return {
-        type,
-        day_target: Number.isFinite(dayTarget) && dayTarget > 0 ? dayTarget : VS_SAVE_MIN,
-        week_days: Array.isArray(raw.week_days) && raw.week_days.length
-          ? raw.week_days.map((d) => String(d).toLowerCase())
-          : ["mon", "tue", "wed", "thu"],
-        week_agg: String(raw.week_agg || "closest_sum").toLowerCase(),
-      };
-    }
-    if (type === "day_min") {
-      const dayMin = Number(raw.day_min);
-      if (Number.isFinite(dayMin) && dayMin > 0) return { type, day_min: dayMin };
-    }
-    if (type === "manual") {
-      const title = String(raw.title || "").trim() || "Champion";
-      const winners = Array.isArray(raw.winners)
+function normalizeChampionRule(raw) {
+  if (!raw || typeof raw !== "object") return { type: "max_score" };
+  const type = String(raw.type || "").toLowerCase();
+  if (type === "save_exact_and_closest") {
+    const dayTarget = Number(raw.day_target);
+    return {
+      type,
+      day_target: Number.isFinite(dayTarget) && dayTarget > 0 ? dayTarget : VS_SAVE_MIN,
+      week_days: Array.isArray(raw.week_days) && raw.week_days.length
+        ? raw.week_days.map((d) => String(d).toLowerCase())
+        : ["mon", "tue", "wed", "thu"],
+      week_agg: String(raw.week_agg || "closest_sum").toLowerCase(),
+    };
+  }
+  if (type === "day_min") {
+    const dayMin = Number(raw.day_min);
+    return {
+      type: "day_min",
+      day_min: Number.isFinite(dayMin) && dayMin > 0 ? dayMin : VS_SAVE_MIN,
+    };
+  }
+  if (type === "manual") {
+    return {
+      type: "manual",
+      title: String(raw.title || "").trim() || "Champion",
+      winners: Array.isArray(raw.winners)
         ? raw.winners.map((n) => String(n ?? "").trim()).filter(Boolean)
-        : [];
-      const note = String(raw.note || "").trim();
-      return { type: "manual", title, winners, note };
-    }
-    if (type === "max_score") return { type: "max_score" };
+        : [],
+      note: String(raw.note || "").trim(),
+    };
   }
   return { type: "max_score" };
 }
 
-/** Match a free-text winner name against the roster (exact NFC lowercase). */
-function findMemberByEnteredName(entered) {
-  const key = normalizeName(entered);
+/** All champion rules for the active VS week (champions[] or legacy champion). */
+function activeChampionRules() {
+  const entry = activeVsWeekEntry();
+  if (entry && Array.isArray(entry.champions) && entry.champions.length) {
+    return entry.champions.map(normalizeChampionRule);
+  }
+  if (entry && entry.champion && typeof entry.champion === "object") {
+    return [normalizeChampionRule(entry.champion)];
+  }
+  return [{ type: "max_score" }];
+}
+
+/** Primary rule for Pulse (first measurable, else first). */
+function activeChampionRule() {
+  const rules = activeChampionRules();
+  return rules.find((r) => r.type !== "manual") || rules[0] || { type: "max_score" };
+}
+
+function findMemberByRosterName(name) {
+  const key = normalizeName(name);
   if (!key) return null;
   return (DATA.members || []).find((m) => normalizeName(m.name) === key) || null;
+}
+
+function activeRosterNames() {
+  return (DATA.members || [])
+    .filter((m) => m.active)
+    .map((m) => m.name)
+    .sort((a, b) => String(a).localeCompare(String(b), "de"));
 }
 
 function vsDaySlotsForWeek(dayKeys) {
@@ -1097,7 +1211,8 @@ function vsDaySlotsForWeek(dayKeys) {
         )
       : null;
   const byWd = new Map();
-  for (const lab of sheetColumnLabels("vs")) {
+  // Nur aktuelle ISO-Woche (Champion) — keine Vorwochen-Spalten.
+  for (const lab of championWeekDayLabels()) {
     const d = parseIsoDate(lab);
     if (!d) continue;
     const wk = isoWeekKey(d);
@@ -1138,12 +1253,12 @@ function championWeekReady(now = new Date()) {
   return pythonWeekday(d) === 6;
 }
 
-function computeChampionState(members) {
-  const rule = activeChampionRule();
+function computeChampionState(members, ruleIn) {
+  const rule = ruleIn || activeChampionRule();
   if (rule.type === "manual") {
     const winners = (rule.winners || []).map((name) => {
-      const m = findMemberByEnteredName(name);
-      return { name, m };
+      const m = findMemberByRosterName(name);
+      return { name: m ? m.name : name, m };
     });
     return {
       rule,
@@ -1249,9 +1364,9 @@ function computeChampionState(members) {
       pulsePts: top[0] ? top[0].pts : null,
     };
   }
-  // max_score (default)
+  // max_score (default) — nur aktuelle VS-Woche, kein vs_week_sum-Fallback
   const ranked = members
-    .map((m) => ({ m, pts: vsMetric(m) }))
+    .map((m) => ({ m, pts: championWeekSum(m) }))
     .filter((x) => x.pts != null && x.pts > 0)
     .sort((a, b) => b.pts - a.pts);
   return {
@@ -1265,42 +1380,60 @@ function computeChampionState(members) {
   };
 }
 
-function renderChampionWidget(champState, vsReady, vsEmptyMsg) {
+function computeAllChampionStates(members) {
+  return activeChampionRules().map((rule) => computeChampionState(members, rule));
+}
+
+function renderChampionWidgets(champStates, vsReady, vsEmptyMsg) {
+  return champStates
+    .map((st, i) => renderChampionWidget(st, vsReady, vsEmptyMsg, i))
+    .join("");
+}
+
+function renderChampionWidget(champState, vsReady, vsEmptyMsg, idx) {
   const rule = champState.rule;
+  const idSuffix = idx != null ? `-${idx}` : "";
   if (rule.type === "manual") {
     const title = rule.title || "Champion";
     const winners = champState.manualWinners || [];
     const rows = winners
-      .map((w, i) => {
-        const display = w.m ? w.m.name : w.name;
-        const hint = w.m ? "" : " · Freitext";
-        return (
+      .map(
+        (w, i) =>
           `<li><span class="rank">${i + 1}</span>` +
-          `<span class="who">${esc(display)}${hint ? `<span class="champ-freitext">${hint}</span>` : ""}</span>` +
+          `<span class="who">${esc(w.m ? w.m.name : w.name)}</span>` +
           `<span class="val"></span></li>`
-        );
-      })
+      )
       .join("");
     const noteHtml = rule.note
       ? `<p class="sub champ-note">${esc(rule.note)}</p>`
       : "";
     return widgetShell(
-      "champion",
-      "Champion",
-      `${esc(title)} · manuell`,
+      `champion${idSuffix}`,
+      title,
+      "Nicht messbar · Roster-Auswahl",
       noteHtml +
         (rows
           ? `<ul class="rank-list champ-list">${rows}</ul>`
-          : `<p class="sub">Noch keine Gewinner eingetragen.</p>`),
+          : `<p class="sub">Noch niemand ausgewählt.</p>`),
       { className: "champ-widget", span: "span-12" }
     );
   }
   if (!vsReady) {
     return widgetShell(
-      "champion",
+      `champion${idSuffix}`,
       "Champion",
       esc(vsEmptyMsg),
       "",
+      { className: "champ-widget", span: "span-12" }
+    );
+  }
+  // Nach So/Mo-Reset: neue ISO-Woche ohne Tageswerte → Champion leer (nicht Vorwoche)
+  if (!championWeekHasScores()) {
+    return widgetShell(
+      `champion${idSuffix}`,
+      "Champion",
+      championNewWeekMessage(),
+      '<p class="sub">Wartet auf erste VS-Werte dieser Woche.</p>',
       { className: "champ-widget", span: "span-12" }
     );
   }
@@ -1359,7 +1492,7 @@ function renderChampionWidget(champState, vsReady, vsEmptyMsg) {
       weekBody +
       `</div></div>`;
     return widgetShell(
-      "champion",
+      `champion${idSuffix}`,
       "Champion",
       `Save-Woche · Tagesziel ${esc(targetLabel)} exakt · Wochen-Sieger Sonntag`,
       body,
@@ -1382,7 +1515,7 @@ function renderChampionWidget(champState, vsReady, vsEmptyMsg) {
       })
       .join("");
     return widgetShell(
-      "champion",
+      `champion${idSuffix}`,
       "Champion",
       `Tag ≥ ${esc(minLabel)} · alle Treffer`,
       dayRows
@@ -1394,14 +1527,14 @@ function renderChampionWidget(champState, vsReady, vsEmptyMsg) {
   const head = champState.topList[0];
   const body =
     (head
-      ? `<p class="sub">${esc(head.name)} · ${fmtPts(vsMetric(head))}</p>`
+      ? `<p class="sub">${esc(head.name)} · ${fmtPts(championWeekSum(head))}</p>`
       : `<p class="sub">${esc(vsEmptyMsg)}</p>`) +
     renderRankList(
       head ? champState.topList.slice(1) : [],
-      (m) => fmtPts(vsMetric(m)),
+      (m) => fmtPts(championWeekSum(m)),
       vsEmptyMsg
     );
-  return widgetShell("champion", "Champion", "Wochensumme", body, {
+  return widgetShell(`champion${idSuffix}`, "Champion", "Wochensumme", body, {
     className: "champ-widget",
     span: "span-12",
   });
@@ -1658,12 +1791,11 @@ function renderOverviewWidgets() {
   // Overview = aktuelle VS-Woche. Kein Filter, kein Woche/Gesamt-Toggle.
   periodMode = "woche";
   const roster = DATA.members || [];
-  const champState = computeChampionState(roster);
+  const champStates = computeAllChampionStates(roster);
+  const champState = champStates.find((s) => s.rule && s.rule.type !== "manual") || champStates[0];
   const vsReady = hasVsSheetData();
   const vsEmptyMsg = !vsReady ? "Keine VS-Daten verfügbar" : noVsDataMessage();
-  const underQuota = roster
-    .filter((m) => /below/i.test(String(m.vs_flag || "")))
-    .sort((a, b) => String(a.name).localeCompare(String(b.name), "de"));
+  const underQuotaWeek = buildUnderQuotaThisWeek(roster);
   const topDonWeek = roster
     .map((m) => ({ m, pts: donationMetric(m) }))
     .filter((x) => x.pts > 0)
@@ -1696,29 +1828,25 @@ function renderOverviewWidgets() {
         : savePushAll.length
           ? `Save · &gt;15M/Tag · ${savePushAll.length}`
           : "Save · &gt;15M/Tag · keine";
+  const presence = presenceBlock();
+  const offlineN =
+    presence && presence.online && presence.online.offline_count != null
+      ? presence.online.offline_count
+      : "—";
+  const noGiftN =
+    presence && presence.gifts && presence.gifts.no_gift_count != null
+      ? presence.gifts.no_gift_count
+      : "—";
+  const absences = (presence && presence.absences) || null;
+  const absenceCycleN =
+    absences && absences.vs_cycle_total != null ? absences.vs_cycle_total : "—";
 
   return (
     `<p class="ops-stand">${esc(dataRealityLine())}</p>` +
     `<p class="sub">Ops · aktuelle VS-Woche · ${roster.length} Mitglieder</p>` +
     '<div class="widget-grid">' +
-    renderChampionWidget(champState, vsReady, vsEmptyMsg) +
-    widgetShell(
-      "under-quota",
-      "Unter Quote",
-      `${underQuota.length} · diese Woche`,
-      underQuota.length
-        ? "<ul class=\"rank-list\">" +
-            underQuota
-              .map(
-                (m) =>
-                  `<li><span class="rank">!</span><span class="who">${esc(m.name)}</span>` +
-                  `<span class="val">${vsBadge(m.vs_flag)}</span></li>`
-              )
-              .join("") +
-            "</ul>"
-        : '<p class="sub">Keine unter Quote.</p>',
-      { span: "span-6" }
-    ) +
+    renderChampionWidgets(champStates, vsReady, vsEmptyMsg) +
+    renderUnderQuotaWidget(underQuotaWeek) +
     widgetShell(
       "top-don",
       "Top Spende",
@@ -1757,9 +1885,15 @@ function renderOverviewWidgets() {
           champState.rule && champState.rule.type === "manual"
             ? esc(champState.rule.title || "Manuell")
             : fmtPts(champState.pulsePts)
-        }</strong>Champion</div></div>`,
+        }</strong>Champion</div>` +
+        `<div class="pulse-pill"><strong>${esc(String(offlineN))}</strong>Offline ≥8h</div>` +
+        `<div class="pulse-pill"><strong>${esc(String(absenceCycleN))}</strong>Abw. VS-Zyklus</div>` +
+        `<div class="pulse-pill"><strong>${esc(String(noGiftN))}</strong>Ohne Geschenk</div></div>`,
       { span: "span-6" }
     ) +
+    renderPresenceOfflineWidget() +
+    renderAbsencesWeekWidget() +
+    renderPresenceGiftsWidgets() +
     widgetShell("activity-trend", "Activity-Verlauf", trend.summary, trend.body, {
       span: "span-12",
       defaultCollapsed: false,
@@ -1809,6 +1943,410 @@ function renderOverviewWidgets() {
     ) +
     "</div>"
   );
+}
+
+function renderUnderQuotaWidget(underQuotaWeek) {
+  // Nach So/Mo-Reset: neue ISO-Woche ohne Tageswerte → leer (nicht Vorwochen-vs_flag)
+  if (!underQuotaWeek.ready) {
+    return widgetShell(
+      "under-quota",
+      "Unter Quote",
+      championNewWeekMessage(),
+      '<p class="sub">Wartet auf erste VS-Werte dieser Woche.</p>',
+      { span: "span-6" }
+    );
+  }
+  const list = underQuotaWeek.list || [];
+  return widgetShell(
+    "under-quota",
+    "Unter Quote",
+    `${list.length} · diese Woche`,
+    list.length
+      ? "<ul class=\"rank-list\">" +
+          list
+            .map(
+              (e) =>
+                `<li><span class="rank">!</span><span class="who">${esc(e.m.name)}</span>` +
+                `<span class="val">${vsBadge(e.flag)}</span></li>`
+            )
+            .join("") +
+          "</ul>"
+      : '<p class="sub">Keine unter Quote.</p>',
+    { span: "span-6" }
+  );
+}
+
+/** Presence block from export (Last-Online + Allianzgeschenk). */
+function presenceBlock() {
+  const p = DATA && DATA.presence;
+  return p && typeof p === "object" ? p : null;
+}
+
+/**
+ * Overview filter bar → Presence lists.
+ * Always Active-Roster (export + client); search/role from filter bar.
+ */
+function presenceEntryVisible(entry) {
+  if (!entry || !entry.name) return false;
+  const m = findMemberByRosterName(entry.name);
+  // Immer Active-Roster (wie Export); filter.activeOnly ist zusätzlich konsistent
+  if (!m || !m.active) return false;
+  if (filters.roles.length && !filters.roles.includes(m.role)) return false;
+  if (filters.search.trim() && !nameMatchesSearch(entry.name, filters.search)) {
+    return false;
+  }
+  return true;
+}
+
+function offlineMinHoursFilter() {
+  const p = presenceBlock();
+  const flagH = (p && p.offline_flag_hours) || 8;
+  const want = Number(filters.offlineMinHours) || flagH;
+  return Math.max(flagH, want);
+}
+
+/** Abwesenheiten ≥8h in der aktuellen ISO-/VS-Woche (Sightings pro Mitglied). */
+function absencesBlock() {
+  const p = presenceBlock();
+  const a = p && p.absences;
+  return a && typeof a === "object" ? a : null;
+}
+
+/**
+ * @param {{ limit?: number|null, span?: string, idPrefix?: string }} [opts]
+ */
+function renderAbsencesWeekWidget(opts) {
+  const o = opts || {};
+  const limit = o.limit === undefined ? 40 : o.limit;
+  const span = o.span || "span-6";
+  const id = (o.idPrefix || "") + "presence-absences-week";
+  const a = absencesBlock();
+  const thr = (a && a.threshold_hours) || 8;
+  const week = (a && a.iso_week) || "";
+  const raw = Array.isArray(a && a.per_member) ? a.per_member : [];
+  const list = raw.filter(presenceEntryVisible);
+  const shown = limit == null ? list : list.slice(0, limit);
+  const cycleTotal = a && a.vs_cycle_total != null ? a.vs_cycle_total : null;
+  const weekTotal = a && a.week_total != null ? a.week_total : null;
+  const snaps = a && a.snapshots != null ? a.snapshots : null;
+  const subBits = [
+    `≥${thr}h Sightings`,
+    week || null,
+    snaps != null ? `${snaps} Snapshots` : null,
+  ].filter(Boolean);
+  if (!a) {
+    return widgetShell(
+      id,
+      "Abwesenheiten ≥8h / Woche",
+      subBits.join(" · ") || "ISO-/VS-Woche",
+      '<p class="sub">Noch keine Abwesenheits-Historie.</p>',
+      { span }
+    );
+  }
+  const kpi =
+    `<div class="pulse-row" style="margin-bottom:0.6rem">` +
+    `<div class="pulse-pill"><strong>${esc(
+      cycleTotal == null ? "—" : String(cycleTotal)
+    )}</strong>Gesamtabwesenheiten VS-Zyklus</div>` +
+    `<div class="pulse-pill"><strong>${esc(
+      weekTotal == null ? "—" : String(weekTotal)
+    )}</strong>Summe Woche</div></div>`;
+  const body =
+    kpi +
+    (list.length
+      ? "<ul class=\"rank-list\">" +
+        shown
+          .map(
+            (e) =>
+              `<li><span class="rank">${esc(String(e.count))}×</span>` +
+              `<span class="who">${esc(e.name)}</span>` +
+              `<span class="val">${esc(String(e.count))}</span></li>`
+          )
+          .join("") +
+        "</ul>"
+      : '<p class="sub">Keine Abwesenheiten ≥' + thr + "h in dieser Woche (Filter).</p>");
+  return widgetShell(
+    id,
+    "Abwesenheiten ≥8h / Woche",
+    `${list.length} Mitglieder · ${subBits.join(" · ")}`,
+    body,
+    { span, defaultCollapsed: false }
+  );
+}
+
+function fmtHoursOffline(h) {
+  if (h == null || !Number.isFinite(Number(h))) return "—";
+  const n = Number(h);
+  if (n < 1) return `${Math.round(n * 60)} Min`;
+  if (Number.isInteger(n)) return `${n} Std`;
+  return `${n.toFixed(1)} Std`;
+}
+
+/**
+ * @param {{ limit?: number|null, span?: string, idPrefix?: string }} [opts]
+ *   limit null = volle Liste (Präsenz-Tab); Default Overview-Cap.
+ */
+function renderPresenceOfflineWidget(opts) {
+  const o = opts || {};
+  const limit = o.limit === undefined ? 40 : o.limit;
+  const span = o.span || "span-6";
+  const id = (o.idPrefix || "") + "presence-offline";
+  const p = presenceBlock();
+  const online = (p && p.online) || {};
+  const minH = offlineMinHoursFilter();
+  const raw = Array.isArray(online.offline) ? online.offline : [];
+  const list = raw.filter(
+    (e) => presenceEntryVisible(e) && Number(e.hours_offline) >= minH
+  );
+  const shown = limit == null ? list : list.slice(0, limit);
+  const sub =
+    online.date
+      ? `≥${minH} Std offline · ${online.date}`
+      : `≥${minH} Std offline`;
+  if (!p || !online.sampled) {
+    return widgetShell(
+      id,
+      "Offline Zeiten",
+      sub,
+      '<p class="sub">Noch kein Last-Online-Capture.</p>',
+      { span }
+    );
+  }
+  const body = list.length
+    ? "<ul class=\"rank-list\">" +
+      shown
+        .map(
+          (e) =>
+            `<li><span class="rank">⏱</span><span class="who">${esc(e.name)}</span>` +
+            `<span class="val">${esc(fmtHoursOffline(e.hours_offline))}</span></li>`
+        )
+        .join("") +
+      "</ul>"
+    : '<p class="sub">Niemand ≥' + minH + " Std offline (Filter).</p>";
+  return widgetShell(
+    id,
+    "Offline Zeiten",
+    `${list.length} · ${sub}`,
+    body,
+    { span, defaultCollapsed: false }
+  );
+}
+
+/**
+ * @param {{ topLimit?: number|null, noGiftLimit?: number|null, span?: string, idPrefix?: string }} [opts]
+ */
+function renderPresenceGiftsWidgets(opts) {
+  const o = opts || {};
+  const topLimit = o.topLimit === undefined ? 15 : o.topLimit;
+  const noGiftLimit = o.noGiftLimit === undefined ? 40 : o.noGiftLimit;
+  const span = o.span || "span-6";
+  const prefix = o.idPrefix || "";
+  const p = presenceBlock();
+  const gifts = (p && p.gifts) || {};
+  const topRaw = Array.isArray(gifts.top) ? gifts.top : [];
+  const noGiftRaw = Array.isArray(gifts.no_gift) ? gifts.no_gift : [];
+  const top = topRaw.filter(presenceEntryVisible);
+  const noGift = noGiftRaw.filter(presenceEntryVisible);
+  const topShown = topLimit == null ? top : top.slice(0, topLimit);
+  const noGiftShown = noGiftLimit == null ? noGift : noGift.slice(0, noGiftLimit);
+  const dateHint = gifts.date ? ` · ${gifts.date}` : "";
+  if (!p || gifts.events == null) {
+    const empty = widgetShell(
+      prefix + "presence-gifts",
+      "Geschenke",
+      "Top · Feed",
+      '<p class="sub">Noch kein Geschenk-Capture.</p>',
+      { span }
+    );
+    const emptyMiss = widgetShell(
+      prefix + "presence-no-gift",
+      "Ohne Geschenk",
+      "Active · kein Treffer",
+      '<p class="sub">Noch kein Geschenk-Capture.</p>',
+      { span }
+    );
+    return empty + emptyMiss;
+  }
+  const topBody = top.length
+    ? "<ol class=\"rank-list\">" +
+      topShown
+        .map(
+          (e, i) =>
+            `<li><span class="rank">${i + 1}</span>` +
+            `<span class="who">${esc(e.name)}</span>` +
+            `<span class="val">${esc(String(e.count))}×</span></li>`
+        )
+        .join("") +
+      "</ol>"
+    : '<p class="sub">Keine Geschenk-Events (Filter).</p>';
+  const missBody = noGift.length
+    ? "<ul class=\"rank-list\">" +
+      noGiftShown
+        .map(
+          (e) =>
+            `<li><span class="who">${esc(e.name)}</span>` +
+            `<span class="val">—</span></li>`
+        )
+        .join("") +
+      "</ul>"
+    : '<p class="sub">Alle sichtbaren Active mit mindestens einem Geschenk.</p>';
+  return (
+    widgetShell(
+      prefix + "presence-gifts",
+      "Geschenke",
+      `Top ${top.length} · ${gifts.events || 0} Events${dateHint}`,
+      topBody,
+      { span, defaultCollapsed: false }
+    ) +
+    widgetShell(
+      prefix + "presence-no-gift",
+      "Ohne Geschenk",
+      `Active · ${noGift.length} ohne Treffer${dateHint}`,
+      missBody,
+      { span, defaultCollapsed: noGift.length === 0 }
+    )
+  );
+}
+
+/** Snapshot-Kennzahlen aus aktuellem Presence-Block (kein Tagesverlauf). */
+function presenceSnapshotTotals() {
+  const p = presenceBlock();
+  if (!p) {
+    return { ready: false, events: null, unique: null, offline: null, sampled: null, noGift: null };
+  }
+  const online = p.online || {};
+  const gifts = p.gifts || {};
+  const minH = offlineMinHoursFilter();
+  const raw = Array.isArray(online.offline) ? online.offline : [];
+  const offlineFiltered = raw.filter(
+    (e) => presenceEntryVisible(e) && Number(e.hours_offline) >= minH
+  );
+  const noGiftRaw = Array.isArray(gifts.no_gift) ? gifts.no_gift : [];
+  return {
+    ready: true,
+    events: gifts.events != null ? Number(gifts.events) : null,
+    unique: gifts.unique_members != null ? Number(gifts.unique_members) : null,
+    offline: online.sampled ? offlineFiltered.length : null,
+    sampled: online.sampled != null ? Number(online.sampled) : null,
+    noGift: gifts.events != null ? noGiftRaw.filter(presenceEntryVisible).length : null,
+    onlineDate: online.date || null,
+    giftsDate: gifts.date || null,
+    asOf: p.as_of || null,
+  };
+}
+
+function fmtPresenceAsOf(iso) {
+  if (!iso) return null;
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString("de-DE", {
+      timeZone: "Europe/Berlin",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch (e) {
+    return String(iso);
+  }
+}
+
+function renderPresenceSnapshotPills(t) {
+  const cell = (label, val) =>
+    `<div class="pulse-pill"><strong>${esc(val == null ? "—" : String(val))}</strong>${esc(label)}</div>`;
+  return (
+    `<div class="pulse-row">` +
+    cell("Geschenk-Events", t.events) +
+    cell("Unique mit Geschenk", t.unique) +
+    cell("Offline (Filter)", t.offline) +
+    cell("Ohne Geschenk", t.noGift) +
+    cell("Online sampled", t.sampled) +
+    `</div>`
+  );
+}
+
+function renderPresence(el) {
+  if (!el) return;
+  const p = presenceBlock();
+  const t = presenceSnapshotTotals();
+  const asOfLabel = fmtPresenceAsOf(t.asOf);
+  const dateBits = [t.onlineDate, t.giftsDate].filter(Boolean);
+  const captureHint = dateBits.length
+    ? [...new Set(dateBits)].join(" / ")
+    : null;
+
+  let standLine;
+  if (!p) {
+    standLine = "Noch keine Presence-Daten im Export.";
+  } else if (asOfLabel) {
+    standLine =
+      `Snapshot Stand ${asOfLabel}` +
+      (captureHint ? ` · Capture ${captureHint}` : "") +
+      " · noch kein Tagesverlauf";
+  } else {
+    standLine =
+      (captureHint ? `Capture ${captureHint} · ` : "") +
+      "Snapshot · noch kein Tagesverlauf";
+  }
+
+  const snapshotBody = !p
+    ? '<p class="sub">Presence fehlt in dashboard.json — Offline/Geschenke erscheinen, sobald Capture + Analyze laufen.</p>'
+    : renderPresenceSnapshotPills(t) +
+      '<div class="widget-grid">' +
+      renderPresenceOfflineWidget({
+        limit: null,
+        span: "span-6",
+        idPrefix: "page-",
+      }) +
+      renderAbsencesWeekWidget({
+        limit: null,
+        span: "span-6",
+        idPrefix: "page-",
+      }) +
+      renderPresenceGiftsWidgets({
+        topLimit: null,
+        noGiftLimit: null,
+        span: "span-6",
+        idPrefix: "page-",
+      }) +
+      "</div>";
+
+  const a = absencesBlock();
+  const weekHist =
+    a && a.iso_week
+      ? `<div class="stub-note">Woche ${esc(a.iso_week)} · ${esc(
+          String(a.snapshots || 0)
+        )} Last-Online-Snapshots · Zählung = Sightings mit Offline ≥${esc(
+          String(a.threshold_hours || 8)
+        )}h (nicht Episoden).</div>`
+      : '<div class="stub-note">Wochenhistorie aus results/presence_history.json, sobald Export läuft.</div>';
+
+  const sumStub =
+    '<div class="stub-note">' +
+    "VS-Zyklus = aktuelle ISO-/VS-Woche (Summe der Abwesenheits-Sightings)." +
+    "</div>" +
+    (p ? renderPresenceSnapshotPills(t) : '<p class="sub">Keine Snapshot-Werte.</p>') +
+    (a
+      ? `<div class="pulse-row" style="margin-top:0.6rem">` +
+        `<div class="pulse-pill"><strong>${esc(
+          String(a.vs_cycle_total ?? "—")
+        )}</strong>Gesamtabwesenheiten VS-Zyklus</div></div>`
+      : "");
+
+  el.innerHTML =
+    '<section class="panel glass"><h2>Präsenz</h2>' +
+    '<p class="lead">Last-Online &amp; Allianzgeschenke · Snapshot + Abwesenheiten ≥8h / Woche</p>' +
+    `<p class="ops-stand">${esc(standLine)}</p>` +
+    "<h3>Aktueller Snapshot</h3>" +
+    snapshotBody +
+    "<h3>Woche / VS-Zyklus</h3>" +
+    weekHist +
+    "<h3>Summe</h3>" +
+    sumStub +
+    "</section>";
+  bindOverviewControls(el);
 }
 
 function bindOverviewControls(root) {
@@ -1868,6 +2406,9 @@ function bindFilterBarOnce(mount) {
       onFiltersChanged();
     } else if (id === "filterVs") {
       filters.vsFlag = e.target.value;
+      onFiltersChanged();
+    } else if (id === "filterOfflineHours") {
+      filters.offlineMinHours = Number(e.target.value) || 8;
       onFiltersChanged();
     } else if (id === "filterKillsTrend") {
       filters.killsTrend = e.target.value;
@@ -1933,6 +2474,18 @@ function filterFieldVsFlag() {
   );
 }
 
+function filterFieldOfflineHours() {
+  const cur = Number(filters.offlineMinHours) || 8;
+  const opts = OFFLINE_HOUR_OPTIONS.map(
+    (h) =>
+      `<option value="${h}"${h === cur ? " selected" : ""}>≥${h} Std</option>`
+  ).join("");
+  return (
+    '<div class="field"><label>Offline</label>' +
+    `<select id="filterOfflineHours">${opts}</select></div>`
+  );
+}
+
 function filterFieldKillsTrend() {
   return (
     '<div class="field"><label>Tendenz</label>' +
@@ -1963,8 +2516,11 @@ function filterFieldsForView(view) {
   switch (view) {
     case "kills":
       return common + filterFieldKillsTrend() + filterFieldKillsSteep();
-    case "vs":
     case "overview":
+    case "presence":
+      // Presence (Geschenke / Offline): Suche, Rolle, Active, Offline-Schwelle
+      return common + filterFieldOfflineHours();
+    case "vs":
       return common + filterFieldVsFlag();
     case "donations":
     case "season":
@@ -2013,6 +2569,7 @@ function renderAllViews() {
   renderSeason(document.getElementById("view-season"));
   renderEvents(document.getElementById("view-events"));
   renderActivity(document.getElementById("view-activity"));
+  renderPresence(document.getElementById("view-presence"));
   renderLinks(document.getElementById("view-links"));
   renderConfig(document.getElementById("view-config"));
 }
@@ -3005,39 +3562,12 @@ function renderActivity(el) {
     "</section>";
 }
 
-function normalizeChampionDraft(raw) {
-  if (!raw || typeof raw !== "object") return { type: "max_score" };
-  const type = String(raw.type || "").toLowerCase();
-  if (type === "day_min") {
-    const dayMin = Number(raw.day_min);
-    return {
-      type: "day_min",
-      day_min: Number.isFinite(dayMin) && dayMin > 0 ? dayMin : VS_SAVE_MIN,
-    };
+function championsFromEntry(entry) {
+  if (entry && Array.isArray(entry.champions) && entry.champions.length) {
+    return entry.champions.map(normalizeChampionRule);
   }
-  if (type === "save_exact_and_closest") {
-    const dayTarget = Number(raw.day_target);
-    const days = Array.isArray(raw.week_days) && raw.week_days.length
-      ? raw.week_days.map((d) => String(d).toLowerCase())
-      : ["mon", "tue", "wed", "thu"];
-    return {
-      type: "save_exact_and_closest",
-      day_target: Number.isFinite(dayTarget) && dayTarget > 0 ? dayTarget : VS_SAVE_MIN,
-      week_days: days,
-      week_agg: String(raw.week_agg || "closest_sum").toLowerCase(),
-    };
-  }
-  if (type === "manual") {
-    return {
-      type: "manual",
-      title: String(raw.title || "").trim(),
-      winners: Array.isArray(raw.winners)
-        ? raw.winners.map((n) => String(n ?? "").trim()).filter(Boolean)
-        : [],
-      note: String(raw.note || "").trim(),
-    };
-  }
-  return { type: "max_score" };
+  if (entry && entry.champion) return [normalizeChampionRule(entry.champion)];
+  return [{ type: "max_score" }];
 }
 
 function configDraftForWeek(cfg, year, week) {
@@ -3054,8 +3584,8 @@ function configDraftForWeek(cfg, year, week) {
     if (mode !== "push" && mode !== "save") mode = "push";
   }
   const elevatedMin = entry ? pushElevatedMinFromEntry(entry) : null;
-  const champion = normalizeChampionDraft(entry && entry.champion);
-  return { year, week, mode, elevatedMin, champion };
+  const champions = championsFromEntry(entry);
+  return { year, week, mode, elevatedMin, champions };
 }
 
 function applyVsWeekToDashboard(cfg) {
@@ -3087,48 +3617,114 @@ function syncConfigModeBlocks(el) {
   if (saveBlock) saveBlock.hidden = mode !== "save";
 }
 
-function syncConfigChampionBlocks(el) {
-  const type = el.querySelector("#cfgChampType").value;
-  for (const block of el.querySelectorAll("[data-champ-type]")) {
+function syncChampRuleType(card) {
+  const type = card.querySelector(".cfg-champ-type").value;
+  for (const block of card.querySelectorAll("[data-champ-type]")) {
     block.hidden = block.getAttribute("data-champ-type") !== type;
   }
 }
 
-function collectChampionFromForm(el) {
-  const type = el.querySelector("#cfgChampType").value;
-  if (type === "day_min") {
-    const dayMin = parsePointsInput(el.querySelector("#cfgChampDayMin").value);
-    if (!dayMin) throw new Error("Champion: Tagesminimum erforderlich");
-    return { type: "day_min", day_min: dayMin };
-  }
-  if (type === "save_exact_and_closest") {
-    const dayTarget =
-      parsePointsInput(el.querySelector("#cfgChampDayTarget").value) || VS_SAVE_MIN;
-    const weekDays = [...el.querySelectorAll('input[name="cfgChampWeekDay"]:checked')].map(
-      (cb) => cb.value
-    );
-    return {
-      type: "save_exact_and_closest",
-      day_target: dayTarget,
-      week_days: weekDays.length ? weekDays : ["mon", "tue", "wed", "thu"],
-      week_agg: "closest_sum",
-    };
-  }
-  if (type === "manual") {
-    const title = el.querySelector("#cfgChampTitle").value.trim();
-    const winners = el
-      .querySelector("#cfgChampWinners")
-      .value.split(/\r?\n/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const note = el.querySelector("#cfgChampNote").value.trim();
-    if (!title) throw new Error("Champion: Titel erforderlich (z. B. Bestes Outfit)");
-    if (!winners.length) throw new Error("Champion: mindestens einen Gewinner eintragen");
-    const out = { type: "manual", title, winners };
-    if (note) out.note = note;
-    return out;
-  }
-  return { type: "max_score" };
+function collectChampionsFromForm(el) {
+  const cards = [...el.querySelectorAll("[data-champ-rule]")];
+  if (!cards.length) throw new Error("Mindestens eine Champion-Regel");
+  return cards.map((card, i) => {
+    const type = card.querySelector(".cfg-champ-type").value;
+    if (type === "day_min") {
+      const dayMin = parsePointsInput(card.querySelector(".cfg-champ-day-min").value);
+      if (!dayMin) throw new Error(`Regel ${i + 1}: Tagesminimum erforderlich`);
+      return { type: "day_min", day_min: dayMin };
+    }
+    if (type === "save_exact_and_closest") {
+      const dayTarget =
+        parsePointsInput(card.querySelector(".cfg-champ-day-target").value) || VS_SAVE_MIN;
+      const weekDays = [...card.querySelectorAll('input[name^="cfgChampWeekDay"]:checked')].map(
+        (cb) => cb.value
+      );
+      return {
+        type: "save_exact_and_closest",
+        day_target: dayTarget,
+        week_days: weekDays.length ? weekDays : ["mon", "tue", "wed", "thu"],
+        week_agg: "closest_sum",
+      };
+    }
+    if (type === "manual") {
+      const title = card.querySelector(".cfg-champ-title").value.trim();
+      if (!title) throw new Error(`Regel ${i + 1}: Titel erforderlich (z. B. Bestes Outfit)`);
+      const winners = [...card.querySelectorAll(".cfg-champ-winner:checked")].map((cb) => cb.value);
+      const note = (card.querySelector(".cfg-champ-note")?.value || "").trim();
+      const out = { type: "manual", title, winners };
+      if (note) out.note = note;
+      return out;
+    }
+    return { type: "max_score" };
+  });
+}
+
+function renderChampRuleCardHtml(rule, idx, rosterNames) {
+  const r = rule || { type: "max_score" };
+  const type = r.type || "max_score";
+  const dayChecks = ["mon", "tue", "wed", "thu", "fri", "sat"]
+    .map((d) => {
+      const checked = (r.week_days || ["mon", "tue", "wed", "thu"]).includes(d) ? " checked" : "";
+      return (
+        `<label class="cfg-day-check"><input type="checkbox" name="cfgChampWeekDay${idx}" value="${d}"${checked}>` +
+        `${CHAMPION_DAY_LABEL_DE[d]}</label>`
+      );
+    })
+    .join("");
+  const selected = new Set(r.winners || []);
+  const rosterHtml = rosterNames
+    .map((name) => {
+      const checked = selected.has(name) ? " checked" : "";
+      return (
+        `<label class="cfg-roster-check"><input type="checkbox" class="cfg-champ-winner" value="${esc(
+          name
+        )}"${checked}>${esc(name)}</label>`
+      );
+    })
+    .join("");
+  return (
+    `<div class="cfg-champ-rule" data-champ-rule="${idx}">` +
+    `<div class="cfg-champ-rule-head">` +
+    `<strong>Regel ${idx + 1}</strong>` +
+    `<button type="button" class="btn-ghost cfg-champ-remove" data-remove="${idx}">Entfernen</button>` +
+    `</div>` +
+    "<div><label>Typ</label>" +
+    `<select class="cfg-champ-type">` +
+    `<option value="max_score"${type === "max_score" ? " selected" : ""}>Höchste Punkte</option>` +
+    `<option value="day_min"${type === "day_min" ? " selected" : ""}>Tagesminimum</option>` +
+    `<option value="save_exact_and_closest"${
+      type === "save_exact_and_closest" ? " selected" : ""
+    }>Exact + nächste Summe</option>` +
+    `<option value="manual"${type === "manual" ? " selected" : ""}>Nicht messbar (Outfit / Custom)</option>` +
+    `</select></div>` +
+    `<div data-champ-type="day_min"${type === "day_min" ? "" : " hidden"}>` +
+    "<div><label>Tagesminimum</label>" +
+    `<input class="cfg-champ-day-min" type="text" inputmode="numeric" placeholder="z. B. 7.2M" value="${esc(
+      formatPointsInputValue(r.day_min)
+    )}"></div></div>` +
+    `<div data-champ-type="save_exact_and_closest"${
+      type === "save_exact_and_closest" ? "" : " hidden"
+    }>` +
+    "<div><label>Tagesziel (Exact)</label>" +
+    `<input class="cfg-champ-day-target" type="text" inputmode="numeric" placeholder="7200000" value="${esc(
+      formatPointsInputValue(r.day_target) || "7.2M"
+    )}"></div>` +
+    '<p class="config-hint">Wochentage für Summe:</p>' +
+    `<div class="cfg-day-row">${dayChecks}</div></div>` +
+    `<div data-champ-type="manual"${type === "manual" ? "" : " hidden"}>` +
+    "<div><label>Titel</label>" +
+    `<input class="cfg-champ-title" type="text" placeholder="z. B. Bestes Outfit" value="${esc(
+      r.title || ""
+    )}"></div>` +
+    '<p class="config-hint">Gewinner aus Active-Roster (nur Auswahl wird angezeigt):</p>' +
+    `<div class="cfg-roster-grid">${rosterHtml || '<p class="sub">Kein Active-Roster geladen.</p>'}</div>` +
+    "<div><label>Notiz (optional)</label>" +
+    `<input class="cfg-champ-note" type="text" placeholder="optional" value="${esc(
+      r.note || ""
+    )}"></div></div>` +
+    `</div>`
+  );
 }
 
 function bindConfigForm(el, draft) {
@@ -3136,27 +3732,55 @@ function bindConfigForm(el, draft) {
   syncConfigModeBlocks(el);
   el.querySelector("#cfgMode").addEventListener("change", () => syncConfigModeBlocks(el));
 
-  const champ = draft.champion || { type: "max_score" };
-  el.querySelector("#cfgChampType").value = champ.type || "max_score";
-  syncConfigChampionBlocks(el);
-  el.querySelector("#cfgChampType").addEventListener("change", () => syncConfigChampionBlocks(el));
+  const list = el.querySelector("#cfgChampList");
+  const rosterNames = activeRosterNames();
 
-  if (champ.type === "day_min") {
-    el.querySelector("#cfgChampDayMin").value = formatPointsInputValue(champ.day_min) || String(champ.day_min || "");
-  }
-  if (champ.type === "save_exact_and_closest") {
-    el.querySelector("#cfgChampDayTarget").value =
-      formatPointsInputValue(champ.day_target) || String(champ.day_target || VS_SAVE_MIN);
-    const selected = new Set(champ.week_days || ["mon", "tue", "wed", "thu"]);
-    el.querySelectorAll('input[name="cfgChampWeekDay"]').forEach((cb) => {
-      cb.checked = selected.has(cb.value);
+  const rebindRuleCards = () => {
+    list.querySelectorAll("[data-champ-rule]").forEach((card) => {
+      const sel = card.querySelector(".cfg-champ-type");
+      if (sel && !sel.dataset.bound) {
+        sel.dataset.bound = "1";
+        sel.addEventListener("change", () => syncChampRuleType(card));
+      }
+      syncChampRuleType(card);
     });
-  }
-  if (champ.type === "manual") {
-    el.querySelector("#cfgChampTitle").value = champ.title || "";
-    el.querySelector("#cfgChampWinners").value = (champ.winners || []).join("\n");
-    el.querySelector("#cfgChampNote").value = champ.note || "";
-  }
+    list.querySelectorAll(".cfg-champ-remove").forEach((btn) => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", () => {
+        const cards = list.querySelectorAll("[data-champ-rule]");
+        if (cards.length <= 1) {
+          showToast("Mindestens eine Regel behalten.", true);
+          return;
+        }
+        btn.closest("[data-champ-rule]")?.remove();
+        list.querySelectorAll("[data-champ-rule]").forEach((card, i) => {
+          card.setAttribute("data-champ-rule", String(i));
+          const head = card.querySelector(".cfg-champ-rule-head strong");
+          if (head) head.textContent = `Regel ${i + 1}`;
+        });
+      });
+    });
+  };
+
+  rebindRuleCards();
+
+  el.querySelector("#cfgChampAddPoints")?.addEventListener("click", () => {
+    const idx = list.querySelectorAll("[data-champ-rule]").length;
+    list.insertAdjacentHTML(
+      "beforeend",
+      renderChampRuleCardHtml({ type: "max_score" }, idx, rosterNames)
+    );
+    rebindRuleCards();
+  });
+  el.querySelector("#cfgChampAddManual")?.addEventListener("click", () => {
+    const idx = list.querySelectorAll("[data-champ-rule]").length;
+    list.insertAdjacentHTML(
+      "beforeend",
+      renderChampRuleCardHtml({ type: "manual", title: "", winners: [] }, idx, rosterNames)
+    );
+    rebindRuleCards();
+  });
 
   const statusEl = el.querySelector("#cfgStatus");
   const setStatus = (msg, isError) => {
@@ -3174,14 +3798,15 @@ function bindConfigForm(el, draft) {
     btn.disabled = true;
     setStatus("Speichern…");
     try {
-      const champion = collectChampionFromForm(el);
+      const champions = collectChampionsFromForm(el);
       const json = await postImportantLinksConfig({
         kind: "vs-week",
         year: draft.year,
         week: draft.week,
         mode,
         max: maxRaw,
-        champion,
+        champions,
+        champion: champions[0],
       });
       importantLinksConfig = json.data.config;
       applyVsWeekToDashboard(importantLinksConfig);
@@ -3202,15 +3827,13 @@ function bindConfigForm(el, draft) {
 
 function renderConfigForm(el, cfg, draft, loadError) {
   const weekLabel = `${draft.year}-KW${String(draft.week).padStart(2, "0")}`;
-  const champ = draft.champion || { type: "max_score" };
-  const dayChecks = ["mon", "tue", "wed", "thu", "fri", "sat"]
-    .map((d) => {
-      const checked = (champ.week_days || ["mon", "tue", "wed", "thu"]).includes(d) ? " checked" : "";
-      return (
-        `<label class="cfg-day-check"><input type="checkbox" name="cfgChampWeekDay" value="${d}"${checked}>` +
-        `${CHAMPION_DAY_LABEL_DE[d]}</label>`
-      );
-    })
+  const champions =
+    Array.isArray(draft.champions) && draft.champions.length
+      ? draft.champions
+      : [{ type: "max_score" }];
+  const rosterNames = activeRosterNames();
+  const rulesHtml = champions
+    .map((rule, i) => renderChampRuleCardHtml(rule, i, rosterNames))
     .join("");
   el.innerHTML =
     '<section class="panel glass"><h2>VS-Woche</h2>' +
@@ -3220,7 +3843,7 @@ function renderConfigForm(el, cfg, draft, loadError) {
     '<form class="config-form" id="cfgForm">' +
     `<p class="config-week-label">Aktuelle Woche: <strong>${esc(weekLabel)}</strong></p>` +
     "<div><label for=\"cfgMode\">Modus</label>" +
-    `<select id="cfgMode" name="mode"><option value="push">Push (Fr–Sa)</option><option value="save">Save (Mo–Do)</option></select></div>` +
+    `<select id="cfgMode" name="mode"><option value="push">Push (ganze Woche)</option><option value="save">Save (Mo–Do)</option></select></div>` +
     '<div id="cfgPushBlock">' +
     '<p class="config-hint">Minimum fest: <strong>7,2 Mio</strong> Punkte.</p>' +
     "<div><label for=\"cfgElevatedMin\">Höheres Minimum (optional)</label>" +
@@ -3232,41 +3855,12 @@ function renderConfigForm(el, cfg, draft, loadError) {
     "</div>" +
     '<fieldset class="cfg-champ-fieldset">' +
     "<legend>Champion</legend>" +
-    '<p class="config-hint">Punkte-Regeln oder manuell (z. B. Bestes Outfit).</p>' +
-    "<div><label for=\"cfgChampType\">Typ</label>" +
-    '<select id="cfgChampType" name="champType">' +
-    '<option value="max_score">Höchste Punkte (max_score)</option>' +
-    '<option value="day_min">Tagesminimum (day_min)</option>' +
-    '<option value="save_exact_and_closest">Exact + nächste Summe</option>' +
-    '<option value="manual">Manuell (Outfit / Custom)</option>' +
-    "</select></div>" +
-    '<div data-champ-type="day_min" hidden>' +
-    "<div><label for=\"cfgChampDayMin\">Tagesminimum</label>" +
-    `<input id="cfgChampDayMin" type="text" inputmode="numeric" placeholder="z. B. 7.2M" value="${esc(
-      formatPointsInputValue(champ.day_min)
-    )}"></div></div>` +
-    '<div data-champ-type="save_exact_and_closest" hidden>' +
-    "<div><label for=\"cfgChampDayTarget\">Tagesziel (Exact)</label>" +
-    `<input id="cfgChampDayTarget" type="text" inputmode="numeric" placeholder="7200000" value="${esc(
-      formatPointsInputValue(champ.day_target) || "7.2M"
-    )}"></div>` +
-    '<p class="config-hint">Wochentage für Summe (closest_sum):</p>' +
-    `<div class="cfg-day-row">${dayChecks}</div>` +
-    "</div>" +
-    '<div data-champ-type="manual" hidden>' +
-    "<div><label for=\"cfgChampTitle\">Titel</label>" +
-    `<input id="cfgChampTitle" type="text" placeholder="z. B. Bestes Outfit" value="${esc(
-      champ.title || ""
-    )}"></div>` +
-    "<div><label for=\"cfgChampWinners\">Gewinner (ein Name pro Zeile)</label>" +
-    `<textarea id="cfgChampWinners" rows="4" placeholder="Name1&#10;Name2">${esc(
-      (champ.winners || []).join("\n")
-    )}</textarea></div>` +
-    "<div><label for=\"cfgChampNote\">Notiz (optional)</label>" +
-    `<input id="cfgChampNote" type="text" placeholder="optional" value="${esc(
-      champ.note || ""
-    )}"></div></div>` +
-    "</fieldset>" +
+    '<p class="config-hint">Mehrere Regeln möglich: messbar (VS) und/oder nicht messbar (Outfit) mit Roster-Auswahl.</p>' +
+    `<div id="cfgChampList">${rulesHtml}</div>` +
+    '<div class="btn-row cfg-champ-add-row">' +
+    '<button type="button" class="btn-ghost" id="cfgChampAddPoints">+ Punkte-Regel</button>' +
+    '<button type="button" class="btn-ghost" id="cfgChampAddManual">+ Nicht messbar</button>' +
+    "</div></fieldset>" +
     '<div class="btn-row">' +
     '<button type="submit" class="btn" id="cfgSave">Speichern</button>' +
     "</div>" +

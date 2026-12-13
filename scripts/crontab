@@ -1,0 +1,33 @@
+# Last War Tracker — Europe/Berlin
+# Spiel-Reset: 03:00 MEZ / 04:00 MESZ (Winterzeit bereits via game_reset_hour)
+#
+# Capture-Plan:
+#   Mo     — kein Night-Pipeline-Capture (Overview-Wochengrenze)
+#   Di–Sa  — 05:00: VS(Vortag) + Spende + Season/Presence; Kills nur Do; THP nur Fr
+#   So     — 30 Min vor Reset: VS + Spende + Kills (+ Season/Presence)
+#   täglich 01:00 — members-online (Last-Online only, soft) für Offline-Tracking ≥8h
+#
+# Install: crontab /home/admin/lastwar/scripts/crontab
+
+# Tablet dauerhaft wachhalten (Fire: fake USB-plug + stayon)
+*/2 * * * * cd /home/admin/lastwar && python3 scripts/adb_ensure.py --keep-awake >> /home/admin/lastwar/cron.log 2>&1
+
+# Healthcheck
+*/15 * * * * cd /home/admin/lastwar && python3 scripts/adb_ensure.py --check >> /home/admin/lastwar/cron.log 2>&1
+
+# Vor Sonntag Pre-Reset (MESZ 03:30 / MEZ 02:30)
+20 2 * * 0 cd /home/admin/lastwar && python3 scripts/adb_ensure.py --check >> /home/admin/lastwar/cron.log 2>&1
+20 3 * * 0 cd /home/admin/lastwar && python3 scripts/adb_ensure.py --check >> /home/admin/lastwar/cron.log 2>&1
+
+# Vor Di–Sa Morgen-Pipeline (kein Montag)
+50 4 * * 2-6 cd /home/admin/lastwar && python3 scripts/adb_ensure.py --check >> /home/admin/lastwar/cron.log 2>&1
+
+# Sonntag: VS + Spende + Kills 30 Min vor Wochen-Reset (Guard im Script; Cron 02:30 + 03:30)
+30 2,3 * * 0 cd /home/admin/lastwar && bash scripts/cron_sunday_prereset.sh >> /home/admin/lastwar/cron.log 2>&1
+
+# Di–Sa 05:00: VS/Spende (+ Kills Do, THP Fr) — Montag entfällt
+0 5 * * 2-6 cd /home/admin/lastwar && bash scripts/cron_morning_pipeline.sh >> /home/admin/lastwar/cron.log 2>&1
+
+# Nachts 01:00: nur Last-Online (members-online); Geschenke weiter über Night-Presence
+# (09/17 abgeschaltet — tagsüber kein Capture)
+0 1 * * * cd /home/admin/lastwar && bash scripts/cron_members_online.sh >> /home/admin/lastwar/cron.log 2>&1
