@@ -92,8 +92,27 @@ def _name_key(name: str) -> str:
     return name_key(name)
 
 
+# Rank medals (1-3) and the thin "4" are read as junk in front of the tag,
+# e.g. "Be [DawN] mandarin", "8) [DawN] Heelraiser", "Kal [DawN]1 damboddan".
+# Everything up to and including the alliance tag is dropped.
+_TAG_WITH_PREFIX = re.compile(r"^.{0,8}?\[[^\]]{1,10}\]\d?\s*")
+
+
 def _strip_alliance_tag(name: str) -> str:
-    return re.sub(r"^\s*\[[^\]]*\]\s*", "", name).strip()
+    return _TAG_WITH_PREFIX.sub("", name, count=1).strip()
+
+
+# The Season list cuts long names ("DesertSnip", "AJ die Best"). A cut name is
+# matched to a member only when it is long enough and unambiguous.
+TRUNCATED_MIN_KEY = 8
+
+
+def _match_season_member(ranking_key: str, member_keys: dict[str, str]) -> str | None:
+    member_key = match_ocr_to_member(ranking_key, member_keys)
+    if member_key or len(ranking_key) < TRUNCATED_MIN_KEY:
+        return member_key
+    candidates = [mk for mk in member_keys if mk.startswith(ranking_key)]
+    return candidates[0] if len(candidates) == 1 else None
 
 
 def _vision_season(screens: list[str], label: str) -> list[dict]:
@@ -211,7 +230,7 @@ def _build_tab(category: dict, corrections: dict, member_names: list[str], membe
 
     ranking_to_member: dict[str, str] = {}
     for ranking_key in all_keys:
-        member_key = match_ocr_to_member(ranking_key, member_keys)
+        member_key = _match_season_member(ranking_key, member_keys)
         if member_key:
             ranking_to_member[ranking_key] = member_key
 
