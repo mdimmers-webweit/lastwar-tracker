@@ -22,14 +22,57 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.capture.base import (  # noqa: E402
+    BASE_DIR,
     TABLET_IP,
     adb_healthcheck,
     adb_verbinden,
     harden_tablet_network,
     keep_tablet_awake,
     log,
+    ping_tablet,
 )
 from src.notify import send_alert  # noqa: E402
+
+
+WIFI_ONLY_STATE = Path(BASE_DIR) / "results" / "adb_wifi_only_warned.txt"
+
+
+def wifi_only_warning_due(status: dict, today: str, last_warned: str) -> bool:
+    """ADB works, but only over WLAN (USB missing): warn once per day."""
+    return bool(status.get("ok")) and not status.get("usb") and last_warned != today
+
+
+def fail_subject(tablet_reachable: bool) -> str:
+    """Tablet answers ping but ADB is closed = typically after a tablet reboot."""
+    if tablet_reachable:
+        return "Tablet erreichbar, ADB-Port zu – WLAN-Debugging einschalten"
+    return "ADB offline – Tablet/WLAN prüfen"
+
+
+def _warn_wifi_only(status: dict) -> None:
+    today = datetime.now().date().isoformat()
+    try:
+        last = WIFI_ONLY_STATE.read_text(encoding="utf-8").strip()
+    except OSError:
+        last = ""
+    if not wifi_only_warning_due(status, today, last):
+        return
+    sent = send_alert(
+        "ADB nur über WLAN – USB fehlt",
+        (
+            f"Zeit: {datetime.now().isoformat(timespec='seconds')}\n"
+            f"Verbindung: {status.get('detail')}\n\n"
+            "Captures laufen, aber ohne USB-Rückfall. Nach einem Tablet-Neustart\n"
+            "ist der WLAN-Port zu und ADB fällt ganz aus.\n"
+            "USB-Kabel bzw. Hub prüfen. Diese Meldung kommt höchstens einmal am Tag.\n"
+        ),
+    )
+    if sent:
+        try:
+            WIFI_ONLY_STATE.parent.mkdir(parents=True, exist_ok=True)
+            WIFI_ONLY_STATE.write_text(today, encoding="utf-8")
+        except OSError as exc:
+            log(f"WARNUNG: {WIFI_ONLY_STATE} nicht schreibbar: {exc}")
 
 
 def main() -> int:
@@ -78,16 +121,25 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             log(f"WARNUNG: harden_tablet_network: {exc}")
         log(f"ADB OK via {status.get('via')}: {status.get('detail')}")
+        if args.check and not status.get("usb"):
+            _warn_wifi_only(status)
         return 0
 
     log(f"ADB FAIL: {status.get('detail')}")
     if args.check or args.usb_event:
+        reachable = ping_tablet()
+        hint = (
+            "Das Tablet antwortet im WLAN, aber ADB ist zu (typisch nach Neustart).\n"
+            "Am Tablet: Einstellungen > Entwickleroptionen > WLAN-Debugging einschalten.\n\n"
+            if reachable else ""
+        )
         send_alert(
-            "ADB offline – Tablet/WLAN prüfen",
+            fail_subject(reachable),
             (
                 f"Zeit: {datetime.now().isoformat(timespec='seconds')}\n"
                 f"Tablet-IP: {TABLET_IP}\n"
                 f"Detail: {status.get('detail')}\n\n"
+                f"{hint}"
                 "Häufige Ursachen:\n"
                 "- Fire WLAN-Idle (Keep-awake Cron alle 2 Min aktiv)\n"
                 "- Tablet aus / WLAN getrennt / Akku\n"

@@ -1,5 +1,13 @@
 # Übergabe: Stand der Arbeit am Last War Tracker (13.12.2026)
 
+## Sitzung 13.12.2026 nachmittags (Windows-PC)
+- Season: Ränge 1–4 und weitere fehlten, weil die OCR die Rang-Medaillen als Müll vor `[DawN]` liest („Be [DawN] mandarin“) und das Spiel lange Namen kürzt („DesertSnip“). Fix in `src/analyze/season_contributions.py` (Tag samt Präfix entfernen, gekürzte Namen per eindeutigem Präfix ab 8 Zeichen). Gegenprobe an den Daten vom 12.12.: +9 bis +11 Mitglieder je Kategorie, keiner verloren. Commit 0d8f1d6.
+- Season, noch offen: Das Spiel hat in Season 5 nur noch **drei** Kategorien (Kristallgold, Eroberung, Kills), der Capture tippt vier Positionen an. Folge: `season_support` enthält Kristallgold, `season_cleanup` und `season_conquest` beide Eroberung, `season_defeat` Kills. Sheet-Tabs entsprechend falsch benannt. Umbau (3 Tabs, neue Tab-Namen, Gewichte in `SEASON_CATEGORIES`) mit dem Nutzer abstimmen.
+- ADB: `scripts/adb_ensure.py --check` warnt einmal am Tag, wenn ADB nur über WLAN läuft (Status in `results/adb_wifi_only_warned.txt`), und meldet bei erreichbarem Tablet mit geschlossenem Port gezielt „WLAN-Debugging einschalten“.
+- Push vom Windows-PC geht nicht (keine GitHub-Anmeldung). Gepusht wurde über den SSH-Key des Pi aus einer Kopie in `/tmp/lwtest`, nicht aus `~/lastwar`.
+- **Sicherheit:** Der private Pi-Schlüssel `ops/ssh/lastwar_pi_ed25519` liegt im öffentlichen Repo und in dessen Historie. Muss mit dem Nutzer getauscht werden (neuer Key nicht ins Repo).
+- Kartenplan Kriegszone #8189 (Städte, Besitzer, Timer, Route) als Seite: https://claude.ai/artifact/VsBQN5qafcdZipZCNAWQ1Z. Steuerung der Karte lief über ein Hilfsskript in `/tmp/drive.py` auf dem Pi (nicht im Repo). Fire OS erlaubt kein Pinch-Zoom per ADB; Navigation über Koordinatensuche.
+
 Für jede neue Claude-Sitzung, egal auf welchem Rechner: zuerst diese Datei und `CLAUDE.md` lesen.
 Der komplette bisherige Chat liegt nur auf dem Pi als Export in `~/lastwar/handoff/session-export-20261213.zip` (Transkript als JSONL).
 
@@ -52,11 +60,11 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 - SSH: eigener Key ohne Passphrase (`ops/ssh/`), alter Key vom Pi entfernt.
 
 ## Offene Punkte
-1. Season Rang 1 bis 4 in drei Kategorien.
+1. Season: Umbau auf die drei Season-5-Kategorien (siehe oben).
 2. USB-Verbindung über den Hub (Hardware: Hub oder Kabel Hub–Pi).
-3. Warnung, wenn ADB nur noch über WLAN läuft (vorgeschlagen, nicht gebaut).
-4. Tablet-Suche nach Tablet-Neustart (Port 5555 zu, mDNS meldet nichts).
+3. Tablet nach Neustart: Meldung ist gebaut, das Einschalten von WLAN-Debugging bleibt Handarbeit.
+4. Pi-SSH-Key tauschen und aus dem öffentlichen Repo nehmen.
 5. Branch `cursor/season-activity-kpi` ist nicht in `main` gemergt.
 
 ## Tests
-`python3 -m unittest discover -s tests -t .` (36 grün am 13.12.).
+`python3 -m unittest discover -s tests -t .` (46 grün am 13.12. nachmittags).
