@@ -6,7 +6,7 @@
 - ADB: `scripts/adb_ensure.py --check` warnt einmal am Tag, wenn ADB nur über WLAN läuft (Status in `results/adb_wifi_only_warned.txt`), und meldet bei erreichbarem Tablet mit geschlossenem Port gezielt „WLAN-Debugging einschalten“.
 - Push vom Windows-PC geht nicht (keine GitHub-Anmeldung). Gepusht wurde über den SSH-Key des Pi aus einer Kopie in `/tmp/lwtest`, nicht aus `~/lastwar`.
 - **Sicherheit:** Der private Pi-Schlüssel `ops/ssh/lastwar_pi_ed25519` liegt im öffentlichen Repo und in dessen Historie. Muss mit dem Nutzer getauscht werden (neuer Key nicht ins Repo).
-- Kartenplan liegt jetzt als Tab „Kartenplan“ im Dashboard (`dawn-dashboard/kartenplan/`, deployt über `deploy_dawn_dashboard.sh`). Bankscan-Hilfsskript `/tmp/bankscan.py` (nicht im Repo): Kriegszone im Suchfenster vorher auf #8189 stellen.
+- Kartenplan (ohne #1564-Ziele: wir greifen den eigenen Server nicht an; tabu PNR, XFXM, MERY) liegt als Tab „Kartenplan“ im Dashboard (`dawn-dashboard/kartenplan/`, deployt über `deploy_dawn_dashboard.sh`). Bankscan-Hilfsskript `/tmp/bankscan.py` (nicht im Repo): Kriegszone im Suchfenster vorher auf #8189 stellen.
 - Alter Kartenplan-Entwurf (überholt) Kriegszone #8189 (Städte, Besitzer, Timer, Route) als Seite: https://claude.ai/artifact/VsBQN5qafcdZipZCNAWQ1Z. Steuerung der Karte lief über ein Hilfsskript in `/tmp/drive.py` auf dem Pi (nicht im Repo). Fire OS erlaubt kein Pinch-Zoom per ADB; Navigation über Koordinatensuche.
 
 Für jede neue Claude-Sitzung, egal auf welchem Rechner: zuerst diese Datei und `CLAUDE.md` lesen.
