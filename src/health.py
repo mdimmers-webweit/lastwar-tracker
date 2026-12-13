@@ -45,10 +45,9 @@ CHECKS = (
     Check("Kills", "staerke_kills", 8),
     Check("Online", "members_online", 1),
     # Season rankings list only members with points (like VS): missing = info.
-    Check("Season Mutual Assistance", "season_support", 2, complete_list=False),
-    Check("Season Clean Up", "season_cleanup", 2, complete_list=False),
+    Check("Season Crystal Gold", "season_crystal", 2, complete_list=False),
     Check("Season Conquest", "season_conquest", 2, complete_list=False),
-    Check("Season Defeat", "season_defeat", 2, complete_list=False),
+    Check("Season Kills", "season_defeat", 2, complete_list=False),
 )
 
 

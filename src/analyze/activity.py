@@ -55,10 +55,9 @@ LEGEND_ITEMS = [
     ("KPI VS", "weight_vs", KPI_WEIGHT_VS, "percent"),
     ("VS min (Fri–Sat / Push)", "vs_min_daily", VS_DAILY_MIN, "points"),
     ("VS min (Save Mo–Do)", "vs_min_save", VS_SAVE_MIN, "points"),
-    ("Season Mutual Assistance", "season_support", 0.20, "percent"),
-    ("Season Clean Up", "season_cleanup", 0.20, "percent"),
+    ("Season Crystal Gold", "season_crystal", 0.40, "percent"),
     ("Season Conquest", "season_conquest", 0.30, "percent"),
-    ("Season Defeat", "season_defeat", 0.30, "percent"),
+    ("Season Kills", "season_defeat", 0.30, "percent"),
 ]
 
 LEGEND_LABEL_ALIASES = {
@@ -67,10 +66,11 @@ LEGEND_LABEL_ALIASES = {
     "vsminsavemonthu": "vs_min_save",
     "kpispende": "weight_donations",
     "kpisaison": "weight_season",
-    "saisonunterstutzung": "season_support",
-    "saisonaufraumen": "season_cleanup",
+    "saisonkristallgold": "season_crystal",
     "saisoneroberung": "season_conquest",
     "saisoneliminierung": "season_defeat",
+    "saisonkills": "season_defeat",
+    "seasondefeat": "season_defeat",
 }
 
 SEASON_TAB_KEYS = {cat["tab"]: f"season_{cat['key']}" for cat in SEASON_CATEGORIES}
@@ -248,8 +248,7 @@ def _read_legend_config(config_rows: list[list[str]] | None = None) -> dict:
         "weight_vs": KPI_WEIGHT_VS,
         "vs_min_daily": VS_DAILY_MIN,
         "vs_min_save": VS_SAVE_MIN,
-        "season_support": 0.20,
-        "season_cleanup": 0.20,
+        "season_crystal": 0.40,
         "season_conquest": 0.30,
         "season_defeat": 0.30,
     }
@@ -528,7 +527,7 @@ def _season_raw_formula(r: int) -> str:
         o_row = 9 + offset
         tab = cat["tab"]
         parts.append(
-            f"IFERROR($O${o_row}/SUM($O$9:$O$12)*"
+            f"IFERROR($O${o_row}/SUM($O$9:$O${8 + len(SEASON_CATEGORIES)})*"
             f"IFERROR(INDEX('{tab}'!$B$2:$B$500;MATCH($B{r};'{tab}'!$A$2:$A$500;0))/"
             f"MAX('{tab}'!$B$2:$B$500);0);0)"
         )

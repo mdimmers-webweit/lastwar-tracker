@@ -252,9 +252,9 @@ LEGEND_KEY_BY_LABEL = {
     _name_key("VS min (Fri–Sat / Push)"): "vs_min_daily",
     _name_key("VS min (Save Mon–Thu)"): "vs_min_save",
     _name_key("VS min (Save Tue–Thu)"): "vs_min_save",
-    _name_key("Season Mutual Assistance"): "season_support",
-    _name_key("Season Clean Up"): "season_cleanup",
+    _name_key("Season Crystal Gold"): "season_crystal",
     _name_key("Season Conquest"): "season_conquest",
+    _name_key("Season Kills"): "season_defeat",
     _name_key("Season Defeat"): "season_defeat",
 }
 

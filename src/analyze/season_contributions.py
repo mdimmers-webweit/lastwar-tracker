@@ -32,20 +32,16 @@ from src.analyze.base import (
 )
 from src.analyze.local_ocr import ocr_screens
 
+# Season 5 has three categories. Kristallgold was captured as "season_support"
+# until 2026-12-13 (all of that data is Season 5), so it is read as legacy input.
 SEASON_CATEGORIES = [
     {
-        "key": "support",
-        "workflow": "season_support",
-        "tab": "Season - Mutual Assistance",
-        "label": "Mutual Assistance",
-        "weight": 0.20,
-    },
-    {
-        "key": "cleanup",
-        "workflow": "season_cleanup",
-        "tab": "Season - Clean Up",
-        "label": "Clean Up",
-        "weight": 0.20,
+        "key": "crystal",
+        "workflow": "season_crystal",
+        "legacy_workflows": ("season_support",),
+        "tab": "Season - Crystal Gold",
+        "label": "Crystal Gold",
+        "weight": 0.40,
     },
     {
         "key": "conquest",
@@ -58,7 +54,7 @@ SEASON_CATEGORIES = [
         "key": "defeat",
         "workflow": "season_defeat",
         "tab": "Season - Defeat",
-        "label": "Defeat",
+        "label": "Kills",
         "weight": 0.30,
     },
 ]
@@ -68,6 +64,8 @@ SEASON_TAB_RENAMES = {
     "Saison - Aufräumen": "Season - Clean Up",
     "Saison - Eroberung": "Season - Conquest",
     "Saison - Eliminierung": "Season - Defeat",
+    # Season 5: this tab always held Kristallgold (rename keeps formulas pointing at it).
+    "Season - Mutual Assistance": "Season - Crystal Gold",
 }
 
 
@@ -184,7 +182,8 @@ def analyze_season_manifest(manifest: dict, label: str) -> dict:
 
 def run_pending_ocr() -> None:
     for category in SEASON_CATEGORIES:
-        items = pending_manifests(category["workflow"])
+        workflows = (category["workflow"], *category.get("legacy_workflows", ()))
+        items = [item for wf in workflows for item in pending_manifests(wf)]
         if not items:
             log(f"Keine neuen Saison-Manifeste für {category['tab']}")
             continue
@@ -206,7 +205,8 @@ def _build_tab(category: dict, corrections: dict, member_names: list[str], membe
     member_keys = {_name_key(name): name for name in member_names}
     by_date: dict[str, dict[str, int]] = {}
 
-    for path in list_result_files(category["workflow"]):
+    workflows = (category["workflow"], *category.get("legacy_workflows", ()))
+    for path in [p for wf in workflows for p in list_result_files(wf)]:
         data = load_result(path)
         datum = data.get("datum", "")
         if not datum:

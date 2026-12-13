@@ -31,36 +31,61 @@ from src.capture.base import (
 COORDS_ALLIANCE = (1116, 1358)
 COORDS_SEASON_TOTAL_TAB = (792, 274)
 
+# Season 5 UI (since 2026-11-28): three tabs across the full width –
+# Kristallgold | Eroberung | Kills. The old four-tab taps hit Eroberung twice.
 SEASON_CATEGORIES = [
     {
-        "key": "support",
-        "sheet": "Season - Mutual Assistance",
-        "name": "Mutual Assistance",
-        "ui_candidates": ((156, 193), (168, 193), (148, 193)),
-        "manifest_prefix": "season_support",
-    },
-    {
-        "key": "cleanup",
-        "sheet": "Season - Clean Up",
-        "name": "Clean Up",
-        "ui_candidates": ((428, 193), (446, 193), (410, 193)),
-        "manifest_prefix": "season_cleanup",
+        "key": "crystal",
+        "sheet": "Season - Crystal Gold",
+        "name": "Crystal Gold",
+        "tab_index": 0,
+        "ui_candidates": ((200, 193), (230, 193), (170, 193)),
+        "manifest_prefix": "season_crystal",
     },
     {
         "key": "conquest",
         "sheet": "Season - Conquest",
         "name": "Conquest",
-        "ui_candidates": ((722, 193), (744, 193), (700, 193)),
+        "tab_index": 1,
+        "ui_candidates": ((600, 193), (630, 193), (570, 193)),
         "manifest_prefix": "season_conquest",
     },
     {
         "key": "defeat",
         "sheet": "Season - Defeat",
-        "name": "Defeat",
-        "ui_candidates": ((1022, 193), (1044, 193), (1000, 193)),
+        "name": "Kills",
+        "tab_index": 2,
+        "ui_candidates": ((1000, 193), (1030, 193), (970, 193)),
         "manifest_prefix": "season_defeat",
     },
 ]
+
+# Highlighted (orange) category tab, measured 2026-12-13 on 1200x1920:
+# active third >= 1300 sampled orange pixels, the others < 20.
+CATEGORY_TAB_Y = (150, 240)
+CATEGORY_TAB_ACTIVE_MIN = 600
+
+
+def active_category_tab(img: Image.Image) -> int | None:
+    """Index (0-2) of the highlighted category tab, None if unclear."""
+    w = img.width
+    counts = []
+    for i in range(3):
+        x0, x1 = w * i // 3, w * (i + 1) // 3
+        c = 0
+        for x in range(x0, x1, 4):
+            for y in range(CATEGORY_TAB_Y[0], CATEGORY_TAB_Y[1], 4):
+                r, g, b = img.getpixel((x, y))[:3]
+                if r > 200 and 100 < g < 190 and b < 80:
+                    c += 1
+        counts.append(c)
+    best = max(range(3), key=lambda i: counts[i])
+    if counts[best] < CATEGORY_TAB_ACTIVE_MIN:
+        return None
+    if sorted(counts)[1] * 3 > counts[best]:
+        return None
+    return best
+
 
 MAX_CAPTURE_ATTEMPTS = 4
 SEASON_TOP_ORANGE_MIN = 2500
@@ -265,10 +290,20 @@ def _select_category(category: dict) -> bool:
         if foreground_package() != PACKAGE:
             return False
         check = screenshot_temp(f"season_{category['key']}_check")
-        if is_season_ranking_screen(check):
+        if not is_season_ranking_screen(check):
+            continue
+        with Image.open(check) as img:
+            active = active_category_tab(img.convert("RGB"))
+        if active == category["tab_index"]:
             return True
+        log(f"{category['name']}: falscher Tab aktiv ({active}) – nächster Kandidat")
     log(f"FEHLER: {category['name']} Tab konnte nicht geöffnet werden")
     return False
+
+
+def _first_shot_on_tab(path: str, category: dict) -> bool:
+    with Image.open(path) as img:
+        return active_category_tab(img.convert("RGB")) == category["tab_index"]
 
 
 def capture_season_contributions(restart: bool = True) -> list[str]:
@@ -310,7 +345,7 @@ def capture_season_contributions(restart: bool = True) -> list[str]:
                 progress_threshold=10,
                 bounce_threshold=SEASON_BOUNCE_THRESHOLD,
             )
-            if not shots or not is_season_ranking_screen(shots[0]):
+            if not shots or not is_season_ranking_screen(shots[0]) or not _first_shot_on_tab(shots[0], category):
                 log(f"{category['name']}: erster Capture-Screen ist kein Saison-Ranking")
                 crashed = True
                 break

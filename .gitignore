@@ -36,3 +36,4 @@ CLAUDE.local.md
 config/tablet_ip.txt
 config/capture_pause_until.txt
 handoff/
+!tests/fixtures/season_tabs_*.png

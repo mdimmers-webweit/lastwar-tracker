@@ -43,6 +43,7 @@ WIPE_TABS = [
     "VS Compare",
     "OCR Issues",
     "Missing Entries",
+    "Season - Crystal Gold",
     "Season - Mutual Assistance",
     "Season - Clean Up",
     "Season - Conquest",

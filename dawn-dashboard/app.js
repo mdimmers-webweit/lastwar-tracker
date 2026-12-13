@@ -10,10 +10,9 @@ const WATCH_SAVE_DAY_OVER = 15_000_000;
 
 /** Season contribution columns — mirrors Sheet tabs / SEASON_CATEGORIES. */
 const SEASON_CATS = [
-  { key: "support", label: "Assistance", legend: "Season Mutual Assistance" },
-  { key: "cleanup", label: "Clean Up", legend: "Season Clean Up" },
+  { key: "crystal", label: "Crystal Gold", legend: "Season Crystal Gold" },
   { key: "conquest", label: "Conquest", legend: "Season Conquest" },
-  { key: "defeat", label: "Defeat", legend: "Season Defeat" },
+  { key: "defeat", label: "Kills", legend: "Season Kills" },
 ];
 
 /** Overview „Wenig aktiv“ — niedrigste Activity-% (5–10, Default 8). Config später. */
@@ -3510,12 +3509,12 @@ function renderSeason(el) {
     }
     return out;
   });
-  // Season tab: four Sheet categories + Season Activity only. No CS/DS/Events/Activity.
+  // Season tab: three Sheet categories + Season Activity only. No CS/DS/Events/Activity.
   el.innerHTML =
     '<section class="panel glass"><h2>Season</h2>' +
     `<p class="lead">${
       hasPts
-        ? "Assistance · Clean Up · Conquest · Defeat · Season %"
+        ? "Crystal Gold · Conquest · Kills · Season %"
         : "Saison noch ohne Beiträge — Tabelle bereit, Spalten füllen sich mit den Sheet-Tabs"
     }</p>` +
     (seasonLegend ? `<div class="meta-grid">${seasonLegend}</div>` : "") +

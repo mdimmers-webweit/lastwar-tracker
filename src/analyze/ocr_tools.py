@@ -66,7 +66,7 @@ def rebuild_ocr_issues_sheet() -> None:
         "staerke_spende",
         "vs_rang",
         "season_support",
-        "season_cleanup",
+        "season_crystal",
         "season_conquest",
         "season_defeat",
     ]
