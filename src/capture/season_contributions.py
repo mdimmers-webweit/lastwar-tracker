@@ -165,9 +165,12 @@ def _open_alliance_menu() -> bool:
 def _scroll_alliance_menu_to_season() -> None:
     # Nach UI 1.0.334 liegen Season Contributions weiter unten (unter Official Skill).
     # Ein Swipe reicht oft nicht – dann trifft der Tap Strength Ranking.
-    swipe(600, 1538, 600, 562, 550)
+    # Start the swipe on the tile grid, not lower down: event banners such as
+    # "Allianzstern" sit at y≈1500–1680 and swallow a swipe started there
+    # (2026-12-13: menu did not move; checked live that y=1250 scrolls).
+    swipe(600, 1250, 600, 400, 550)
     time.sleep(1.5)
-    swipe(600, 1538, 600, 675, 500)
+    swipe(600, 1250, 600, 450, 500)
     time.sleep(2.0)
 
 
@@ -207,13 +210,25 @@ def _orange_tiles(img: Image.Image) -> list[tuple[int, int, int, int]]:
 
 
 def _tile_label(img: Image.Image, box: tuple[int, int, int, int]) -> str:
-    crop = img.crop(box).convert("L")
-    crop = ImageOps.invert(crop).resize((crop.width * 2, crop.height * 2))
+    """OCR text of a menu tile.
+
+    Reads the label strip right of the icon as one line (white text made dark)
+    and, as a fallback, the whole inverted tile. On 2026-12-13 the whole-tile
+    read returned nothing for "Saisonbeiträge"; the label strip read it.
+    """
+    x0, y0, x1, y1 = box
+    texts = []
     try:
-        return pytesseract.image_to_string(crop).lower()
+        strip = img.crop((x0 + 110, y0 + 10, x1 - 10, y1 - 10)).convert("L")
+        strip = strip.point(lambda v: 0 if v > 200 else 255)
+        strip = strip.resize((strip.width * 2, strip.height * 2))
+        texts.append(pytesseract.image_to_string(strip, config="--psm 7"))
+        crop = img.crop(box).convert("L")
+        crop = ImageOps.invert(crop).resize((crop.width * 2, crop.height * 2))
+        texts.append(pytesseract.image_to_string(crop))
     except Exception as exc:
         log(f"Tile-OCR fehlgeschlagen: {exc}")
-        return ""
+    return " ".join(texts).lower()
 
 
 def find_season_tile(image_path: str) -> tuple[int, int] | None:

@@ -61,7 +61,7 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 - SSH: eigener Key ohne Passphrase (`ops/ssh/`), alter Key vom Pi entfernt.
 
 ## Offene Punkte
-1. Season: Tap-Positionen der drei Tabs einmal live bestätigen. Zwei Live-Tests am 13.12. abends scheiterten vorher: (a) 20:35 das Event-Banner „Allianzstern“ (y≈1500–1680) lag unter dem Swipe-Start (y=1538), Menü scrollte nicht; (b) 21:48 öffnete das Allianzmenü gar nicht (Screenshot zeigt Stadtansicht). Ein Swipe-Start bei y=1250 wurde probiert und wieder verworfen (ungetestet). Banner-Event endete ca. 14.12. 03:00. Scan-Hilfsskripte: Pi `/tmp/south.py` (Kriegszone 8189 setzen, Felder anspringen, Screenshot), Beschriftung bei Crop (300,690)–(1100,880).
+1. Season: Live-Test am 13.12. 22:43 bestanden (Kachel, Ranking, alle drei Tabs). Fixes: Swipe startet bei y=1250 statt 1538 (Event-Banner „Allianzstern“ schluckte den Swipe), Kachel-OCR liest den Textstreifen rechts vom Icon (psm 7). Scan-Hilfsskript Pi `/tmp/south.py`, Beschriftung bei Crop (300,690)–(1100,880).
 2. USB-Verbindung über den Hub (Hardware: Hub oder Kabel Hub–Pi).
 3. Tablet nach Neustart: Meldung ist gebaut, das Einschalten von WLAN-Debugging bleibt Handarbeit.
 4. Pi-SSH-Key tauschen und aus dem öffentlichen Repo nehmen.
