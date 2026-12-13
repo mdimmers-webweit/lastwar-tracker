@@ -1,3 +1,15 @@
+# Last War Tracker: Arbeitsplatz-Einstieg
+
+Dieser Branch (`handoff`) ist der Einstieg auf jedem Rechner. Code und Daten laufen auf dem Raspberry Pi.
+
+1. Einmalig: `ops/workstation/setup.ps1` (Windows) oder `ops/workstation/setup.sh` (Mac/Linux) ausführen.
+2. Danach Zugriff per `ssh lastwar-pi` (Projekt `~/lastwar`).
+3. Vor jeder Arbeit `HANDOFF.md` lesen. Am Ende jeder Arbeitssitzung `HANDOFF.md` aktualisieren, committen und den Branch `handoff` pushen.
+
+Regeln: keine Remote Control. Kein Claude auf dem Pi. Erst prüfen, dann behaupten.
+
+---
+
 # Last War Tracker
 
 ADB-Capture + hybride OCR (Tesseract zuerst, Claude Vision nur als Fallback) → Google Sheets (`dawn_tracker`).
