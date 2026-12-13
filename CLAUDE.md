@@ -1,10 +1,10 @@
 # Last War Tracker: Arbeitsplatz-Einstieg
 
-Dieser Branch (`handoff`) ist der Einstieg auf jedem Rechner. Code und Daten laufen auf dem Raspberry Pi.
+Der Branch `cursor/season-activity-kpi` ist der Arbeitsstand; der Pi holt ihn alle 10 Min per `scripts/git_autopull.sh`. Code und Daten laufen auf dem Raspberry Pi.
 
 1. Einmalig: `ops/workstation/setup.ps1` (Windows) oder `ops/workstation/setup.sh` (Mac/Linux) ausführen.
 2. Danach Zugriff per `ssh lastwar-pi` (Projekt `~/lastwar`).
-3. Vor jeder Arbeit `HANDOFF.md` lesen. Am Ende jeder Arbeitssitzung `HANDOFF.md` aktualisieren, committen und den Branch `handoff` pushen.
+3. Vor jeder Arbeit `HANDOFF.md` lesen. Am Ende jeder Arbeitssitzung `HANDOFF.md` aktualisieren, committen und pushen. Code-Änderungen ebenfalls über GitHub (push), nie direkt auf dem Pi editieren.
 
 Regeln: keine Remote Control. Kein Claude auf dem Pi. Erst prüfen, dann behaupten.
 
