@@ -3,28 +3,60 @@
 Für jede neue Claude-Sitzung, egal auf welchem Rechner: zuerst diese Datei und `CLAUDE.md` lesen.
 Der komplette bisherige Chat liegt nur auf dem Pi als Export in `~/lastwar/handoff/session-export-20261213.zip` (Transkript als JSONL).
 
+## Neuer Rechner (Windows): Zugriff auf den Pi einrichten
+
+Voraussetzung: Rechner ist im Heimnetz (Pi: 192.168.178.119), Git und OpenSSH sind installiert (OpenSSH ist in Windows 10/11 enthalten; Git: git-scm.com).
+
+In PowerShell:
+
+```
+git clone -b cursor/season-activity-kpi https://github.com/mdimmers-webweit/lastwar-tracker.git lastwar
+cd lastwar
+powershell -ExecutionPolicy Bypass -File .\ops\workstation\setup.ps1
+```
+
+Das Skript kopiert den Key `ops/ssh/lastwar_pi_ed25519` nach `%USERPROFILE%\.ssh`, setzt die Dateirechte, trägt `Host lastwar-pi` in `%USERPROFILE%\.ssh\config` ein und testet die Verbindung („Pi erreichbar“).
+Danach: Claude Code im Ordner `lastwar` starten. Zugriff auf den Pi per `ssh lastwar-pi`.
+Mac/Linux: `bash ops/workstation/setup.sh`.
+
+## Arbeitsablauf
+- GitHub ist die gemeinsame Basis: Branch `cursor/season-activity-kpi` (Repo öffentlich).
+- Der Pi holt neue Commits alle 10 Minuten selbst (`scripts/git_autopull.sh`, nur Fast-Forward, überspringt bei lokalen Änderungen).
+- Code-Änderungen: auf dem Arbeitsrechner ändern, committen, pushen. Nicht direkt auf dem Pi editieren.
+- Am Ende jeder Arbeitssitzung diese Datei aktualisieren und pushen.
+
 ## Regeln des Nutzers
-- Keine Remote Control, niemals.
+- Keine Remote Control, niemals. Kein Claude auf dem Pi.
 - Erst prüfen, dann behaupten. Vermutungen als Vermutung kennzeichnen.
 - `DawN - Base`: nie neu aufbauen, nur Active pflegen und neue anhängen; keine Spalten rechts von C.
-- Secrets (`config/api_key.txt`, `config/google_service_account.json`, `config/notify.json`) nicht anfassen, nicht committen.
-- Repo ist öffentlich. Fremde uncommittete Änderungen nicht committen. SSH-Key-Commit `db4e2b8` (Branch `cursor/season-activity-kpi`) nicht pushen.
+- Secrets (`config/api_key.txt`, `config/google_service_account.json`, `config/notify.json`) nicht anfassen, nicht committen (gitignored).
+- Captures starten das Spiel neu und können die Sitzung des Nutzers unterbrechen: auf Wunsch pausieren über `config/capture_pause_until.txt` (ISO-Zeit, z. B. `2026-12-14T03:00`).
 
-## Tablet / ADB
-- Fire HD 10 (KFTUWI) nutzt eine zufällige WLAN-MAC, daher wechselt die IP (.98, .167, .151, wieder .167). Feste IP in der Fritzbox hält nicht.
-- `src/capture/base.py`: `discover_tablet()` sucht das Tablet per mDNS und :5555-Scan, erkennt es am Modell und speichert die IP in `config/tablet_ip.txt`. Tests: `tests/test_tablet_discovery.py`.
-- Lücke: Nach einem Tablet-Neustart ist :5555 zu; dann muss WLAN-Debugging von Hand an.
-- USB über den StarTech-Hub funktioniert nicht (Kernel-Fehler -71, Hub wird nicht erkannt). Zuletzt ging USB am 04.08.2026. Offen.
-- Die ADB-Prüfung warnt nicht, wenn nur USB fehlt (vorgeschlagen, nicht gebaut).
-- Capture-Pause: `config/capture_pause_until.txt` (ISO-Zeit) lässt `lastwar_capture.py` überspringen. Captures starten das Spiel neu und können die Sitzung des Nutzers unterbrechen.
-- Systemlog bleibt seit 01.12. über Neustarts erhalten (`/etc/systemd/journald.conf.d/50-persistent.conf`).
+## Zusammenfassung: Was seit 28.11.2026 passiert ist
 
-## Daten / Auswertung
-- Abwesenheiten werden als Episoden gezählt (nicht pro Capture). Für Mitglieder, die das Spiel ausblendet, gilt eine Untergrenze.
-- Season-Erfassung läuft täglich bis zum Listenende. Offen: Rang 1 bis 4 fehlen in drei der vier Kategorien.
-- R4 werden nicht ausgewertet. Inaktiv gesetzt: Heinsel, Paladino, Knives, Buckioio, CANONDA. Neu: EXPERT1. Namen: ClønE, Fé10, ßKATERINA ß, FaulerGrummelkopf, NocBerserk.
-- Health-Check (`scripts/health_check.py`) meldet Datenlücken nach jedem Cron-Lauf.
+### Daten und Auswertung
+- Fehlende Mitglieder: Namenserkennung und Base-Pflege repariert, Base um rund 50 Mitglieder ergänzt. Name Corrections (Sheet ist die Quelle): u. a. Fé10, ßKATERINA ß, ClønE, NocBerserk, FaulerGrummelkopf (vorher MDMZ-Varianten).
+- Abwesenheit: wird jetzt als Episode gezählt, nicht pro Capture. Mitglieder, die das Spiel ganz unten ausblendet, bekommen eine Untergrenze. Unplausible Werte werden verworfen.
+- Kills: kumulative Werte werden pro Tag monoton gewählt (keine falschen Maxima mehr).
+- Season: Erfassung findet die Menükachel auch in der deutschen Oberfläche und läuft täglich bis zum Listenende. Offen: Rang 1 bis 4 fehlen in drei der vier Kategorien.
+- Health-Check (`scripts/health_check.py`): meldet nach jedem Cron-Lauf, wenn Daten fehlen. R4 und die in `config/health.json` gelisteten sind ausgenommen.
+- Mitglieder: Heinsel, Paladino, Knives, Buckioio und CANONDA auf inaktiv. EXPERT1 neu. R4 werden nicht ausgewertet.
+- CANONDA: rausgeworfen wegen geringer Season-Beteiligung (1,94 Mio., Median 4,86 Mio., nur Mutual Assistance), schwächster VS-Schnitt, kein Kill seit 22.10.
 
-## Uncommittet auf dem Pi
-- Geänderte Dateien, Backups jeweils als `*.bak-20261128` / `*.bak-20261201`.
-- Tests: `python3 -m unittest discover -s tests -t .` (36 grün am 01.12.).
+### Tablet und Pi
+- Tablet (Fire HD 10, KFTUWI) nutzt eine zufällige WLAN-MAC, daher wechselt die IP (.98, .167, .151, .167). Feste IP in der Fritzbox hält nicht.
+- Der Pi sucht das Tablet selbst, wenn die IP nicht mehr stimmt (mDNS, dann Scan auf Port 5555, Erkennung am Modell) und merkt sich die IP in `config/tablet_ip.txt`. Am 13.12. hat das gegriffen.
+- Lücke: Nach einem Tablet-Neustart ist Port 5555 zu; dann WLAN-Debugging am Tablet von Hand einschalten.
+- USB über den StarTech-Hub funktioniert nicht (Kernel-Fehler -71, Hub wird nicht erkannt), zuletzt ging USB am 04.08.2026. Die ADB-Prüfung warnt nicht, wenn nur USB fehlt.
+- Der Pi ist am 01.12. nicht abgestürzt (Log lief durch), er war nur im Netz nicht erreichbar; Ursache unbekannt. Das Systemlog bleibt seitdem über Neustarts erhalten (`/etc/systemd/journald.conf.d/50-persistent.conf`).
+- SSH: eigener Key ohne Passphrase (`ops/ssh/`), alter Key vom Pi entfernt.
+
+## Offene Punkte
+1. Season Rang 1 bis 4 in drei Kategorien.
+2. USB-Verbindung über den Hub (Hardware: Hub oder Kabel Hub–Pi).
+3. Warnung, wenn ADB nur noch über WLAN läuft (vorgeschlagen, nicht gebaut).
+4. Tablet-Suche nach Tablet-Neustart (Port 5555 zu, mDNS meldet nichts).
+5. Branch `cursor/season-activity-kpi` ist nicht in `main` gemergt.
+
+## Tests
+`python3 -m unittest discover -s tests -t .` (36 grün am 13.12.).
