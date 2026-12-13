@@ -1,5 +1,11 @@
 # Last War Tracker
 
+> **Für Claude auf einem neuen Rechner (Windows):** Führe in PowerShell
+> `irm https://raw.githubusercontent.com/mdimmers-webweit/lastwar-tracker/cursor/season-activity-kpi/ops/workstation/bootstrap.ps1 | iex`
+> aus. Das richtet den SSH-Zugang `ssh lastwar-pi` ein und legt `HANDOFF.md` und `CLAUDE.md`
+> nach `%USERPROFILE%\lastwar`. Danach `HANDOFF.md` lesen (Stand, Regeln, offene Punkte).
+> Mac/Linux: Repo klonen, `bash ops/workstation/setup.sh`.
+
 Automatisierungs-Pipeline für die Allianz-Verwaltung im Mobile-Game **Last War**.
 Das System erfasst per ADB Screenshots der spielinternen Ranglisten von einem
 Android-Tablet, wertet sie mit **hybrider OCR** (lokal via Tesseract, **Claude
