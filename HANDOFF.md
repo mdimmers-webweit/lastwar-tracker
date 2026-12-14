@@ -83,3 +83,5 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 
 ## Tests
 `python3 -m unittest discover -s tests -t .` (46 grün am 13.12. nachmittags).
+
+- Stärke (Führung, 14.12.): zu stark für DawN sind MERY, PNR, Ma5H, XFXM, Mdnt; PYRA (#1564) zu stark, aber verbündet. Gece ist stark, aber schaffbar. Pläne nie auf zu starke Allianzen bauen; PNR nur nach PNR-Regel und immer mit Verlust-Szenario.
