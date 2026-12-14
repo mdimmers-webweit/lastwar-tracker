@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DawN season strategy</title>
+<meta name="robots" content="noindex">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4e3c3,#1b120c);--ink:light-dark(#2a1a10,#f3e6d0);--sub:light-dark(#6b4c33,#c9ad8c);--band:light-dark(#e9cfa1,#2a1c12);--line:light-dark(#c9a774,#4a3424);
+--me:#1fa463;--pa:#2d7fd3;--en:#d8352a;--ot:light-dark(#b59a78,#6d5846);--tg:#f2b705}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+header,section{padding:22px max(16px,calc((100% - 1240px)/2))}
+h1{font:800 clamp(26px,4.4vw,42px)/1.1 Georgia,serif;margin:0 0 12px}
+h2{font:800 22px/1.2 system-ui,sans-serif;margin:0 0 12px}
+p{max-width:72ch;margin:0 0 12px}
+.lead{font-size:18px}.sub{color:var(--sub);font-size:14px}
+.lang{font-size:14px;margin:0 0 10px}.lang a{font-weight:700}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0 4px}
+.fig{background:var(--band);padding:12px 14px;border-radius:8px}
+.fig b{display:block;font-size:26px;line-height:1.1}.fig span{font-size:14px;color:var(--sub)}
+.map{background:var(--band);padding:18px max(16px,calc((100% - 1240px)/2))}
+.mapwrap{overflow-x:auto}svg{display:block;width:100%;min-width:760px;height:auto}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px;font-size:14px}
+.key i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+ol.steps{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+ol.steps li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:14px;background:var(--band);border-radius:10px;padding:14px}
+.day{font:800 15px/1.2 system-ui;background:var(--me);color:#fff;border-radius:8px;display:grid;place-items:center;text-align:center;padding:6px;min-height:52px}
+.day.b{background:none;border:3px dashed var(--en);color:var(--en)}
+.day.g{background:var(--ot);color:var(--ink)}
+li h3{margin:0 0 4px;font-size:18px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:6px 0 0;font-size:15px}dt{color:var(--sub)}dd{margin:0}
+.warn{border-left:4px solid var(--tg);padding:10px 14px;background:var(--band);border-radius:0 8px 8px 0;max-width:80ch;margin:10px 0}
+.no{border-left-color:var(--en)}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+.scroll{overflow-x:auto}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+figure{margin:0}figure img{width:100%;height:auto;border-radius:8px;display:block}figcaption{font-size:14px;color:var(--sub);margin-top:6px}
+a{color:inherit}
+.rt{font:700 14px system-ui;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:3px 10px;margin-left:6px;cursor:pointer}.rt[aria-pressed=true]{background:var(--tg);border-color:var(--tg);color:#2a1a10}
+</style>
+</head>
+<body>
+<header>
+<p class="lang"><a href="../en/">← Map plan with map</a> · <a href="../strategie/">Deutsch</a></p>
+<h1>DawN season strategy to 28.12.: concept, decision points, outcomes</h1>
+<p class="lead">One plan for the remaining four war days (Wed 16, Sat 19, Wed 23, Sat 26 Dec) with fixed decision points. For each point it says what we do depending on the outcome.</p>
+<p class="sub">As of Mon 14.12.2026. Basis: game rules and map, captured in game on 13 and 14 Dec (see map plan). Everything not seen live is marked <b>unverified</b>.</p>
+<div class="figs">
+<div class="fig"><b>4.7M</b><span>today, rank 15 (6 cities 4.5 + 2 outposts 0.2)</span></div>
+<div class="fig"><b>6.4M</b><span>target Wed 16.12. (full east route)</span></div>
+<div class="fig"><b>6.7M</b><span>target Sat 26.12. (plus swap Lv. 5 for Lv. 6)</span></div>
+<div class="fig"><b>12/12</b><span>banks from Thu 17.12. (crystal gold for Tycoon)</span></div>
+</div>
+</header>
+
+<section>
+<h2>1. What counts</h2>
+<ul>
+<li><b>Influence comes only from cities and outposts.</b> Banks give no influence ("grants no influence points", seen in game). Banks are links and produce crystal gold for the Tycoon ranking.</li>
+<li><b>Value per city:</b> Lv. 5 = 0.5M, Lv. 6 = 0.8, Lv. 7 = 0.9 (derived from the 4.5M total), Lv. 8 = 1.0. Outpost = 0.1 each.</li>
+<li><b>Settlement on Mon 28.12.:</b> according to the guides, what we hold then counts. <b>Unverified in game.</b> The whole strategy depends on it, see section 6.</li>
+<li><b>What we take on Sat 26.12. cannot be lost any more:</b> after a capture a city is protected until the war day after next, and there is none. 26.12. is therefore the most valuable day.</li>
+</ul>
+</section>
+
+<section>
+<h2>2. Strategy in three phases</h2>
+<ol>
+<li><b>Wed 16 to Thu 17 Dec: expand east, away from PNR, MERY and XFXM.</b> East route: two Gece banks, R4D outpost, two R4D cities. Then fill the bank slots to 12/12. Result 8/8 cities, 6.4M.</li>
+<li><b>Sat 19 and Wed 23 Dec: hold, keep the fallback ready, waste nothing.</b> Attack only if we lost a city. Fallback target is R4D Lv. 6 (949/149). Save troops and healing for 26.12.</li>
+<li><b>Sat 26 Dec: final push with a swap.</b> Give up a Lv. 5 city in #1564 and take R4D Lv. 6 (949/149) the same day: +0.3M, and it cannot be lost afterwards. Replace lost cities the same day.</li>
+</ol>
+<div class="warn no"><b>Rule conflict, north route:</b> the north route attacks two PNR banks. Under our own rules PNR is <b>off limits</b>. The north route is only possible if leadership explicitly lifts the PNR ban. Without that decision, the east route applies. Also, the Lv. 8 on the north route sits between PNR and MERY and is hardly holdable until 26.12. The north route gives 0.1M more on Wednesday (6.5 instead of 6.4) but is riskier.</div>
+</section>
+
+<section>
+<h2>3. Decision points and outcomes</h2>
+<div class="scroll"><table>
+<thead><tr><th>When</th><th>Check</th><th>Outcome</th><th>Then</th><th>Influence</th></tr></thead>
+<tbody>
+<tr><td rowspan="2"><b>D1</b> Mon 14.12., 23:00</td><td rowspan="2">How are PNR's banks (499/299), (599/299) after the fight with MERY?</td><td>any, PNR stays off limits</td><td><b>East route.</b> Take nothing on Monday, keep both bank slots free.</td><td>4.7</td></tr>
+<tr><td>empty or weak <b>and</b> leadership lifts the PNR ban</td><td>North route as in the map plan. Then only phase 3, no outpost.</td><td>6.5 from Wed</td></tr>
+<tr><td rowspan="3"><b>D2</b> Wed 16.12., 07:00</td><td rowspan="3">Is it war hour at the Gece banks (799/20), (899/20)? <b>Unverified</b>, only derived from the protection end.</td><td>yes, both taken</td><td>14:00 outpost (949/49), from 15:00 R4D (749/49) and (849/49).</td><td>6.4</td></tr>
+<tr><td>only (799/20)</td><td>No outpost (needs 899/20). Both R4D cities still work. Take (899/20) later, outpost on 23.12.</td><td>6.3</td></tr>
+<tr><td>no war hour at 07:00</td><td>Wednesday only R4D (749/49) via our bank (699/20). Take the Gece banks in their real war hour, (849/49) on Sat 19.12.</td><td>5.5 Wed, 6.3 Sat</td></tr>
+<tr><td rowspan="2"><b>D3</b> Wed 16.12., from 15:00</td><td rowspan="2">Does the attack on (749/49) work?</td><td>yes</td><td>Second declaration on (849/49).</td><td>as D2</td></tr>
+<tr><td>no (R4D defends)</td><td>The lost declaration uses one of the 2 slots. Second one on (849/49) if linked, otherwise no risk. The rest on Sat 19.12.</td><td>−0.8 per failure</td></tr>
+<tr><td rowspan="2"><b>D4</b> Thu 17.12., 23:00</td><td rowspan="2">R4D banks (699/99) and (899/99) attackable? R4D war hour about 23:00, <b>only confirmed live for PNR</b>.</td><td>yes</td><td>Take both: 12/12 banks. (899/99) opens the way to R4D Lv. 6 (949/149).</td><td>±0</td></tr>
+<tr><td>no</td><td>Retry on Friday. Without (899/99) the fallback (949/149) is gone.</td><td>±0</td></tr>
+<tr><td rowspan="3"><b>D5</b> every war day, our war hour</td><td rowspan="3">Does PNR, XFXM or MERY attack our Lv. 7 (449/149) or Lv. 8 (449/249)?</td><td>no</td><td>Hold, give up nothing.</td><td>±0</td></tr>
+<tr><td>Lv. 7 lost</td><td>Take (949/149) the same day, if (899/99) is ours.</td><td>−0.9 +0.8</td></tr>
+<tr><td>Lv. 8 lost</td><td>As above. A replacement Lv. 8 is not reachable without PNR banks.</td><td>−1.0 +0.8</td></tr>
+<tr><td rowspan="2"><b>D6</b> Sat 26.12.</td><td rowspan="2">Is (949/149) still available (owner R4D, not #1564)?</td><td>yes</td><td>Give up Lv. 5 (349/849), then conquer (949/149). Keep the order: give up first, then attack.</td><td>+0.3</td></tr>
+<tr><td>no, already used for D5</td><td>No swap possible. Put remaining strength into defence.</td><td>±0</td></tr>
+</tbody></table></div>
+<p class="sub">Limits every step respects: 2 war declarations per war day (lost ones count too), only one at a time. 2 bank captures per day, only in the owner's war hour. Bank slots 4 + 1 per city, at most 12. At most 8 cities.</p>
+</section>
+
+<section>
+<h2>4. Scenarios to settlement</h2>
+<div class="scroll"><table>
+<thead><tr><th>Scenario</th><th>Assumption</th><th>End of 26.12.</th></tr></thead>
+<tbody>
+<tr><td><b>Best case</b></td><td>D2 yes, D4 yes, no losses, swap on 26.12.</td><td>6.7M, 8/8, 12/12</td></tr>
+<tr><td><b>Expected</b></td><td>East route works, one own city (Lv. 7) is lost along the way and replaced by (949/149), no swap left</td><td>6.3M</td></tr>
+<tr><td><b>Gece hour wrong</b></td><td>D2 no, outpost only on 23.12. (only if (899/20) is ours by then)</td><td>6.3 to 6.7M</td></tr>
+<tr><td><b>#1471 strikes back</b></td><td>R4D and Gece retake the new cities with help from PNR (all #1471)</td><td>4.8 to 5.6M</td></tr>
+<tr><td><b>Worst case</b></td><td>Lv. 8 and Lv. 7 lost, east fails</td><td>2.8M, behind rank 20</td></tr>
+</tbody></table></div>
+<p class="sub">Ranking of 13.12. for comparison: rank 8 MERY 5.7, rank 9 SuNy 5.7, rank 13 R4D 5.0, rank 15 DawN 4.7, rank 20 FRAY 4.2 (M). With 6.3M we are ahead of everyone from rank 8 down, if they keep their level. We do not know the values of ranks 1 to 7.</p>
+</section>
+
+<section>
+<h2>5. Your idea: give up land and restart via an outpost</h2>
+<ul>
+<li><b>Assessed:</b> 40 % of our influence (Lv. 7 and Lv. 8, together 1.9M) borders PNR and XFXM directly. After the east route it is about 30 %.</li>
+<li><b>Giving up in advance does not pay:</b> swapping Lv. 8 for Lv. 6 costs 0.2M, Lv. 7 for Lv. 6 costs 0.1M. On top comes the 120-hour lock.</li>
+<li><b>The outpost is the restart:</b> R4D (949/49) gives #1564 a second way east if our bank (699/20) falls. It is the only outpost that opens new land for us (LGBV and RB33 no, Mdnt not attackable).</li>
+<li><b>Better than giving up:</b> keep the fallback ready ((899/99) with the way to (949/149)) and swap only when we actually lose, or on 26.12. when the swap can no longer be undone.</li>
+<li><b>Too late to step back:</b> from Mon 21.12., about 15:00, a city given up cannot be retaken because of the 120-hour lock. From Sat 26.12. only same-day swaps.</li>
+</ul>
+</section>
+
+<section>
+<h2>6. To check before Wednesday</h2>
+<ol>
+<li><b>Settlement rule</b> (i symbol at influence points): does the state on 28.12. count or the time held? If only the final state counts, this strategy applies. If time counts, the swap to (949/149) should come on 19.12. already.</li>
+<li><b>Our own war hour.</b> In that hour Lv. 7 and Lv. 8 are attackable. Without it there is no defence plan with a time.</li>
+<li><b>Gece war hour</b> on Wed 07:00, check live (D2).</li>
+<li><b>PNR ban:</b> leadership decides whether it is lifted for the north route (D1).</li>
+<li><b>Protection after capture:</b> "until the war day after next". Whether the Wednesday cities become attackable again on 23 or only on 26 Dec is not clear.</li>
+</ol>
+</section>
+</body>
+</html>
