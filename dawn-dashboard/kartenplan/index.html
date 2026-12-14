@@ -37,20 +37,21 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;p
 .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 figure{margin:0}figure img{width:100%;height:auto;border-radius:8px;display:block}figcaption{font-size:14px;color:var(--sub);margin-top:6px}
 a{color:inherit}
+.rt{font:700 14px system-ui;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:3px 10px;margin-left:6px;cursor:pointer}.rt[aria-pressed=true]{background:var(--tg);border-color:var(--tg);color:#2a1a10}
 </style>
 </head>
 <body>
 <header>
 <p class="lang">Deutsch · <a href="en/">English</a></p>
-<h1>Montag 23 Uhr zwei PNR-Banken, Mittwoch die herrenlose Lv. 8 und R4D: so kommt DawN auf 8/8 Städte und 12/12 Banken</h1>
+<h1>Montag 23 Uhr entscheiden, Mittwoch erobern: zwei Wege für DawN zu 8/8 Städten</h1>
 <p class="lead"><b>Neu am 14.12.:</b> zwei Wege (Nord und Ost) mit Entscheidung am Montagabend, ein Rückzugsplan und die Termine, ab denen kein Umschwenken mehr geht. Die Außenposten-Schlachten sind <b>mittwochs</b> um ca. 14 Uhr, nicht freitags.</p>
 <p class="sub">Korrigiert am 13.12. um 23:15 Uhr. Städte sind kleine Felder auf den Ecken zwischen vier Banken und berühren keine andere Stadt direkt. Verbunden ist eine Stadt also nur über eine der vier Banken an ihren Ecken. Drei Verbindungen der vorigen Fassung waren deshalb falsch, sie sind unten korrigiert.</p>
 <p class="sub">Selbst im Spiel erfasst am 13.12.2026 (deutsche Zeit): Städte 13:35–14:10 Uhr, Banken 20:05–20:15 Uhr, PNR/MERY 20:45 Uhr, Süden 20:55–21:45 Uhr. PNR-Bank um 23:01 Uhr live geprüft: Ihre Kampfstunde läuft 23–24 Uhr. Geometrie aus der Karte von alliance-ops.com.</p>
 <div class="figs">
 <div class="fig"><b>Platz 15</b><span>DawN, 4,7 Mio. Einfluss</span></div>
 <div class="fig"><b>6/8 → 8/8</b><span>Städte, beide am Mittwoch</span></div>
-<div class="fig"><b>8/10 → 12/12</b><span>Banken: Mo zwei, Do zwei</span></div>
-<div class="fig"><b>6,5 Mio.</b><span>Ziel nach Mittwoch, etwa Platz 6 bis 7</span></div>
+<div class="fig"><b>8/10 → 10/10</b><span>Banken: Ost am Mi zwei, Nord am Mo zwei</span></div>
+<div class="fig"><b>6,3–6,5 Mio.</b><span>Ziel nach Mittwoch: Ost 6,3 (mit Außenposten 6,4), Nord 6,5</span></div>
 </div>
 </header>
 
@@ -63,7 +64,7 @@ a{color:inherit}
 <span><i style="background:var(--en)"></i>Tabu: PNR, XFXM, MERY</span>
 <span><i style="background:var(--ot)"></i>Andere</span>
 <span><i style="background:var(--tg)"></i>Unser Ziel</span>
-<span>Gelbe Ziffer = Reihenfolge</span>
+<span>Gelbe Ziffer = Reihenfolge für <button class="rt" data-r="ost" aria-pressed="true">Weg Ost</button><button class="rt" data-r="nord" aria-pressed="false">Weg Nord</button></span>
 </div>
 </div>
 
@@ -110,7 +111,38 @@ a{color:inherit}
 </section>
 
 <section>
-<h2>Die Woche in Schritten (Weg Nord, Weg Ost steht oben)</h2>
+<h2>Die Woche in Schritten</h2>
+<h3>Weg Ost (empfohlen)</h3>
+<ol class="steps">
+<li><div class="day">Mo<br>23–24 Uhr</div><div>
+<h3>Nichts nehmen, PNR-Banken nur ansehen</h3>
+<p>Die 2 freien Bankplätze frei halten. In PNRs Kampfstunde ansehen, wie besetzt (499/299) und (599/299) sind. Sind sie sichtbar leer oder schwach besetzt, gilt stattdessen Weg Nord.</p>
+</div></li>
+<li><div class="day g">Di</div><div>
+<h3>Halten, heilen, Ergebnis PNR gegen MERY ansehen</h3>
+<p>Truppen und Heilung für Mittwoch früh aufheben.</p>
+</div></li>
+<li><div class="day">Mi<br>07–08 Uhr</div><div>
+<h3>Gece-Bank Lv. 6 (799/20), direkt danach Gece-Bank Lv. 6 (899/20)</h3>
+<dl><dt>Wann</dt><dd>Mi 16.12., Gece-Kampfstunde, sehr wahrscheinlich 07–08 Uhr. Abgeleitet aus dem Schutzende ihrer Banken am Mi um 07:00, nicht live gesehen.</dd>
+<dt>Verbindung</dt><dd>(799/20) liegt Seite an Seite mit unserer Bank (699/20). (899/20) liegt Seite an Seite neben (799/20), geht also erst danach.</dd>
+<dt>Wozu</dt><dd>(899/20) berührt den R4D-Außenposten (949/49), (799/20) die R4D-Stadt (849/49).</dd>
+<dt>Plätze</dt><dd>belegen die 2 freien Bankplätze (dann 10/10)</dd>
+<dt>Risiko</dt><dd>Ist um 07 Uhr keine Kampfstunde, fällt der Außenposten weg, und (849/49) rutscht auf Samstag.</dd></dl>
+</div></li>
+<li><div class="day">Mi<br>ca. 14 Uhr</div><div>
+<h3>R4D-Außenposten (949/49) mit ganz #1564</h3>
+<dl><dt>Verbindung</dt><dd>über die Gece-Bank (899/20) vom Morgen. Ohne sie darf #1564 den Posten nicht angreifen.</dd>
+<dt>Wie</dt><dd>eine Stunde lang. Entscheidend ist, wie viele Trupps wie lange dort stehen. Mit PYRA, LGBV und RB33 absprechen.</dd>
+<dt>Ergebnis</dt><dd>+0,1 Mio. für DawN und jede Allianz von #1564, zweiter Zugang nach Osten</dd></dl>
+</div></li>
+<li><div class="day">Mi<br>ab ca. 15 Uhr</div><div>
+<h3>Stadt 1: R4D Lv. 6 (749/49), Stadt 2: R4D Lv. 6 (849/49)</h3>
+<dl><dt>Verbindung</dt><dd>(749/49) über unsere Bank (699/20), (849/49) über die Gece-Bank (799/20) vom Morgen</dd>
+<dt>Ergebnis</dt><dd>8/8 Städte, 6,3 Mio., mit Außenposten 6,4 Mio.</dd></dl>
+</div></li>
+</ol>
+<h3>Weg Nord</h3>
 <ol class="steps">
 <li><div class="day">Mo<br>23–24 Uhr</div><div>
 <h3>Nur Weg Nord: PNR-Bank Lv. 9 (499/299), direkt danach PNR-Bank Lv. 9 (599/299)</h3>
@@ -257,7 +289,10 @@ const bank={
 '99_99':[7,'PYRA','p'],'199_99':[7,'2BaD','x'],'299_99':[7,'XFXM','e'],'399_99':[7,'XFXM','e'],'499_99':[7,'PNR','e'],'599_99':[7,'PYRA','p'],'699_99':[7,'R4D','x'],'799_99':[7,'R4D','x'],
 '199_199':[8,'SuNy','x'],'299_199':[8,'SuNy','x'],'399_199':[8,'XFXM','e'],'499_199':[8,'PNR','e'],'599_199':[8,'PYRA','p'],'699_199':[8,'PYRA','p'],'799_199':[8,'PYRA','p'],
 '399_299':[9,'PNR','e'],'499_299':[9,'PNR','e'],'599_299':[9,'PNR','e'],'699_299':[9,'MERY','e'],'799_299':[8,'PNR','e']};
-const order={'499_299':1,'599_299':2,'649_249':3,'749_49':4,'799_20':5,'699_99':5};
+const R={ost:{'799_20':1,'899_20':2,'949_49':3,'749_49':4,'849_49':5},
+nord:{'499_299':1,'599_299':2,'649_249':3,'749_49':4,'799_20':5,'699_99':5}};
+
+function draw(order){
 const X=x=>40+(x-49)*1.05, Y=y=>40+(y-20)*1.18;
 let h='';
 [49,149,249,349,449,549,649,749,849,949].forEach(x=>h+=`<text x="${X(x)}" y="22" text-anchor="middle" font-size="13" fill="var(--sub)">X ${x}</text>`);
@@ -278,6 +313,10 @@ for(const k in order){const [x,y]=k.split('_').map(Number);const isB=bank[k]!==u
  h+=`<circle cx="${cx}" cy="${cy}" r="12" fill="var(--tg)" stroke="#2a1a10" stroke-width="2"/><text x="${cx}" y="${cy+5}" text-anchor="middle" font-size="14" font-weight="800" fill="#2a1a10">${order[k]}</text>`;}
 h+=`<text x="40" y="492" font-size="13" fill="var(--sub)">B = Bank. Leere Flächen: nicht gescannt. Banken liegen zwischen vier Städten und berühren sie an den Ecken.</text>`;
 document.getElementById('m').innerHTML=h;
+}
+const btns=[...document.querySelectorAll('.rt')];
+btns.forEach(b=>b.addEventListener('click',()=>{btns.forEach(o=>o.setAttribute('aria-pressed',o===b));draw(R[b.dataset.r]);}));
+draw(R.ost);
 }
 </script>
 </body>
