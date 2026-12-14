@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DawN Kriegsplan, Kriegszone 8189</title>
+<meta name="robots" content="noindex">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4e3c3,#1b120c);--ink:light-dark(#2a1a10,#f3e6d0);--sub:light-dark(#6b4c33,#c9ad8c);--band:light-dark(#e9cfa1,#2a1c12);--line:light-dark(#c9a774,#4a3424);
+--me:#1fa463;--pa:#2d7fd3;--en:#d8352a;--ot:light-dark(#b59a78,#6d5846);--tg:#f2b705}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+header,section{padding:22px max(16px,calc((100% - 1240px)/2))}
+h1{font:800 clamp(26px,4.4vw,42px)/1.1 Georgia,serif;margin:0 0 12px}
+h2{font:800 22px/1.2 system-ui,sans-serif;margin:0 0 12px}
+p{max-width:72ch;margin:0 0 12px}
+.lead{font-size:18px}.sub{color:var(--sub);font-size:14px}
+.lang{font-size:14px;margin:0 0 10px}.lang a{font-weight:700}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0 4px}
+.fig{background:var(--band);padding:12px 14px;border-radius:8px}
+.fig b{display:block;font-size:26px;line-height:1.1}.fig span{font-size:14px;color:var(--sub)}
+.map{background:var(--band);padding:18px max(16px,calc((100% - 1240px)/2))}
+.mapwrap{overflow-x:auto}svg{display:block;width:100%;min-width:760px;height:auto}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px;font-size:14px}
+.key i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+ol.steps{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+ol.steps li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:14px;background:var(--band);border-radius:10px;padding:14px}
+.day{font:800 15px/1.2 system-ui;background:var(--me);color:#fff;border-radius:8px;display:grid;place-items:center;text-align:center;padding:6px;min-height:52px}
+.day.b{background:none;border:3px dashed var(--en);color:var(--en)}
+.day.g{background:var(--ot);color:var(--ink)}
+li h3{margin:0 0 4px;font-size:18px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:6px 0 0;font-size:15px}dt{color:var(--sub)}dd{margin:0}
+.warn{border-left:4px solid var(--tg);padding:10px 14px;background:var(--band);border-radius:0 8px 8px 0;max-width:80ch;margin:10px 0}
+.no{border-left-color:var(--en)}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+.scroll{overflow-x:auto}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+figure{margin:0}figure img{width:100%;height:auto;border-radius:8px;display:block}figcaption{font-size:14px;color:var(--sub);margin-top:6px}
+a{color:inherit}
+.rt{font:700 14px system-ui;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:3px 10px;margin-left:6px;cursor:pointer}.rt[aria-pressed=true]{background:var(--tg);border-color:var(--tg);color:#2a1a10}
+.co{font:inherit;font-weight:700;color:inherit;background:var(--band);border:1px solid var(--line);border-radius:5px;padding:0 5px;cursor:pointer}.co.ok{background:var(--tg);color:#2a1a10}
+.rt{font:700 14px system-ui;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:3px 10px;margin-left:6px;cursor:pointer}.rt[aria-pressed=true]{background:var(--tg);border-color:var(--tg);color:#2a1a10}
+
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:6px;flex-wrap:wrap;padding:10px max(16px,calc((100% - 1240px)/2));border-bottom:2px solid var(--line)}
+.tabs button{font:700 15px system-ui;border:2px solid var(--line);background:var(--band);color:var(--ink);border-radius:8px;padding:7px 12px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--tg);border-color:var(--tg);color:#2a1a10}
+.pane[hidden]{display:none}
+</style>
+</head>
+<body>
+<header>
+<p class="lang"><a href="../">English</a></p>
+<h1>DawN Kriegsplan bis 28.12.: Strategie, Karte, Entscheidungen</h1>
+</header>
+<nav class="tabs" role="tablist"><button role="tab" data-t="overview" aria-selected="true">Überblick</button><button role="tab" data-t="decisions" aria-selected="false">Entscheidungen</button><button role="tab" data-t="map" aria-selected="false">Karte &amp; Wege</button><button role="tab" data-t="defence" aria-selected="false">Verteidigung &amp; Fristen</button><button role="tab" data-t="rules" aria-selected="false">Regeln &amp; Zeiten</button><button role="tab" data-t="evidence" aria-selected="false">Belege</button></nav>
+<div class="pane" id="overview">
+<section><div class="warn"><b>Live im Spiel geprüft, Mo 14.12., 10:05–10:07 Uhr</b>
+<ul>
+<li><b>PNR-Banken</b> <button class="co" data-c="#8189 X:499 Y:299" data-done="kopiert" title="#8189 X:499 Y:299">(499/299)</button>, <button class="co" data-c="#8189 X:599 Y:299" data-done="kopiert" title="#8189 X:599 Y:299">(599/299)</button>: „Kriegserklärung beginnt in 04:53“, also <b>heute ab 15:00 Uhr</b> angreifbar. Am So war die Kampfstunde 23 Uhr. E1 heißt damit: <b>heute ab 15 Uhr</b> entscheiden, nicht erst um 23 Uhr.</li>
+<li><b>Gece-Banken</b> <button class="co" data-c="#8189 X:799 Y:20" data-done="kopiert" title="#8189 X:799 Y:20">(799/20)</button>, <button class="co" data-c="#8189 X:899 Y:20" data-done="kopiert" title="#8189 X:899 Y:20">(899/20)</button>: Schutz bis <b>Mi 16.12., 07:00 Uhr</b> (bestätigt). Was danach angezeigt wird, sehen wir erst nach Schutzende.</li>
+<li><b>R4D-Bank</b> <button class="co" data-c="#8189 X:699 Y:99" data-done="kopiert" title="#8189 X:699 Y:99">(699/99)</button>: Schutz bis <b>Mi 15:00 Uhr</b>. <b>R4D-Bank</b> <button class="co" data-c="#8189 X:899 Y:99" data-done="kopiert" title="#8189 X:899 Y:99">(899/99)</button>: Schutz bis <b>Mi 23:00 Uhr</b>. Am Mi sind unsere 2 Bankeroberungen schon mit Gece verbraucht, deshalb beide am Do.</li>
+<li><b>Unsere Städte</b> Lv. 8 <button class="co" data-c="#8189 X:449 Y:249" data-done="kopiert" title="#8189 X:449 Y:249">(449/249)</button> und Lv. 7 <button class="co" data-c="#8189 X:449 Y:149" data-done="kopiert" title="#8189 X:449 Y:149">(449/149)</button>: angreifbar <b>Mi ab 15:00 Uhr</b>.</li>
+</ul></div></section>
+<section><p class="sub"><b>Koordinaten:</b> Antippen kopiert sie im Spielformat (z. B. „#8189 X:749 Y:49“). Im Spiel: Karte, Lupe, X und Y eintragen. Ein Link, der das Spiel direkt an der Stelle öffnet, ist noch nicht geprüft.</p></section>
+<section><div class="figs">
+<div class="fig"><b>4,7 Mio.</b><span>heute, Platz 15 (6 Städte 4,5 + 2 Außenposten 0,2)</span></div>
+<div class="fig"><b>6,4 Mio.</b><span>Ziel Mi 16.12. (Weg Ost komplett)</span></div>
+<div class="fig"><b>6,7 Mio.</b><span>Ziel Sa 26.12. (plus Tausch Lv. 5 gegen Lv. 6)</span></div>
+<div class="fig"><b>12/12</b><span>Banken ab Do 17.12. (Kristallgold für Tycoon)</span></div>
+</div></section>
+<section>
+<h2>1. Was zählt (Bewertungsmaßstab)</h2>
+<ul>
+<li><b>Einfluss kommt nur aus Städten und Außenposten.</b> Banken bringen keinen Einfluss („Gewährt keine Einflusspunkte“, im Spiel gesehen). Banken sind Verbindungen und bringen Kristallgold für das Tycoon-Ranking.</li>
+<li><b>Werte je Stadt:</b> Lv. 5 = 0,5 Mio., Lv. 6 = 0,8, Lv. 7 = 0,9 (aus der Summe 4,5 Mio. zurückgerechnet), Lv. 8 = 1,0. Außenposten = 0,1 je Posten.</li>
+<li><b>Abrechnung (im Spiel geprüft am 14.12.):</b> Der Abrechnungs-Timer läuft bis <b>Mo 28.12., ca. 03 Uhr</b>. „Am Ende der Saison wird die Belohnungsstufe der Allianz basierend auf den erreichten Zielen festgelegt.“ Es zählt also der <b>Stand am Ende</b>, nicht die Zeit davor.</li>
+<li><b>Belohnungsstufen (erfülle eine beliebige Bedingung):</b> Stufe 1: Platz 1. Stufe 2: Platz 2–3 oder Goldener Palast oder Tycoon Platz 1. <b>Stufe 3: Platz 4–10 oder erster Palast-Eroberer oder 1 eigener Kriegszonen-Außenposten plus mindestens 4,0 Mio. Einfluss.</b> Stufe 4 (heute): Platz 11–20 oder 8 Städte im Zentralen Gebiet (heute 4) oder Tycoon Platz 2–3 (heute 8).</li>
+<li><b>Wichtigster Hebel:</b> DawN selbst hält laut Spiel <b>0 Außenposten</b> (die 0,2 Mio. kommen von Posten anderer Allianzen aus #1564). Ein Außenposten im Besitz von DawN bringt mit unseren 4,7 Mio. sofort Stufe 3, unabhängig vom Platz.</li>
+<li><b>Was am Sa 26.12. erobert wird, ist nicht mehr zu verlieren:</b> Nach einer Eroberung ist die Stadt bis zum übernächsten Kriegstag geschützt, und danach kommt keiner mehr. Der 26.12. ist deshalb der wertvollste Tag.</li>
+</ul>
+</section>
+<section>
+<h2>2. Grundstrategie in drei Phasen</h2>
+<ol>
+<li><b>Mi 16. bis Do 17.12.: Nach Osten ausbauen, weg von PNR, MERY und XFXM.</b> Weg Ost: zwei Gece-Banken, R4D-Außenposten, zwei R4D-Städte. Danach die Bankplätze auf 12/12 füllen. Ergebnis 8/8 Städte, 6,4 Mio.</li>
+<li><b>Sa 19. und Mi 23.12.: Halten, Ersatzweg bereithalten, nichts verschwenden.</b> Nur angreifen, wenn wir eine Stadt verloren haben. Ersatzziel ist R4D Lv. 6 <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button>. Truppen und Heilung für den 26.12. sparen.</li>
+<li><b>Sa 26.12.: Endspurt mit Tausch.</b> Eine Lv.-5-Stadt in #1564 aufgeben und am selben Tag R4D Lv. 6 <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button> nehmen: +0,3 Mio., danach nicht mehr verlierbar. Verlorene Städte am selben Tag ersetzen.</li>
+</ol>
+<div class="warn"><b>PNR-Regel (von der Führung):</b> PNR-Banken dürfen angegriffen werden, wenn PNR mit MERY im Kampf ist oder hineingezogen werden könnte. Es muss immer eine Ausweichbank geben, falls PNR aufmerksam wird. Ausweichen heißt hier: Montag sofort aufhören und die Bankplätze für den Weg Ost am Mittwoch frei halten. Eine andere Bank als Ersatz am Montag (z. B. R4D <button class="co" data-c="#8189 X:699 Y:99" data-done="kopiert" title="#8189 X:699 Y:99">(699/99)</button>) würde einen Platz belegen, der am Mittwoch für die zweite Gece-Bank und damit für den Außenposten fehlt.</div>
+<div class="warn"><b>Zwei unabhängige Wege zu Stufe 3:</b> (a) Platz 4–10 über Einfluss (Weg Ost bringt etwa 6,4 Mio.) oder (b) ein Außenposten im Besitz von DawN plus mindestens 4,0 Mio. Einfluss. Weg (b) hält auch dann, wenn wir Städte verlieren, solange wir über 4,0 Mio. bleiben. Deshalb muss <b>DawN selbst</b> den R4D-Außenposten führen und halten, nicht eine andere Allianz aus #1564.</div>
+</section>
+</div>
+<div class="pane" id="decisions" hidden>
+<section>
+<h2>3. Entscheidungspunkte und Ausgänge</h2>
+<div class="scroll"><table>
+<thead><tr><th>Wann</th><th>Prüfen</th><th>Ausgang</th><th>Dann</th><th>Einfluss</th></tr></thead>
+<tbody>
+<tr><td rowspan="2"><b>E1</b> Mo 14.12., ab 15 Uhr (live geprüft)</td><td rowspan="2">Wie stehen PNRs Banken <button class="co" data-c="#8189 X:499 Y:299" data-done="kopiert" title="#8189 X:499 Y:299">(499/299)</button>, <button class="co" data-c="#8189 X:599 Y:299" data-done="kopiert" title="#8189 X:599 Y:299">(599/299)</button> nach dem Kampf gegen MERY?</td><td>PNR nicht gebunden oder schon aufmerksam</td><td><b>Weg Ost.</b> Montag nichts nehmen, beide Bankplätze frei halten.</td><td>4,7</td></tr>
+<tr><td>PNR mit MERY gebunden, Banken leer oder schwach</td><td>Weg Nord laut Kartenplan. Reagiert PNR während des Angriffs: sofort aufhören, nichts weiter nehmen. Achtung: Mit zwei PNR-Banken sind die Bankplätze voll, dann fehlt am Mittwoch früh der Platz für die Gece-Banken und damit der Außenposten.</td><td>6,5 ab Mi</td></tr>
+<tr><td rowspan="3"><b>E2</b> Mi 16.12., 07 Uhr</td><td rowspan="3">Ist bei den Gece-Banken <button class="co" data-c="#8189 X:799 Y:20" data-done="kopiert" title="#8189 X:799 Y:20">(799/20)</button>, <button class="co" data-c="#8189 X:899 Y:20" data-done="kopiert" title="#8189 X:899 Y:20">(899/20)</button> Kampfstunde? Schutzende Mi 07:00 live bestätigt.</td><td>ja, beide genommen</td><td>14 Uhr Außenposten <button class="co" data-c="#8189 X:949 Y:49" data-done="kopiert" title="#8189 X:949 Y:49">(949/49)</button>, ab 15 Uhr R4D <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button> und <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button>.</td><td>6,4</td></tr>
+<tr><td>nur <button class="co" data-c="#8189 X:799 Y:20" data-done="kopiert" title="#8189 X:799 Y:20">(799/20)</button></td><td>Kein Außenposten (dafür fehlt 899/20). Beide R4D-Städte gehen trotzdem. <button class="co" data-c="#8189 X:899 Y:20" data-done="kopiert" title="#8189 X:899 Y:20">(899/20)</button> später nachholen, Außenposten am 23.12.</td><td>6,3</td></tr>
+<tr><td>keine Kampfstunde um 07 Uhr</td><td>Mittwoch nur R4D <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button> über unsere Bank <button class="co" data-c="#8189 X:699 Y:20" data-done="kopiert" title="#8189 X:699 Y:20">(699/20)</button>. Gece-Banken in ihrer echten Kampfstunde nachholen, <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button> am Sa 19.12.</td><td>5,5 Mi, 6,3 Sa</td></tr>
+<tr><td rowspan="2"><b>E3</b> Mi 16.12., ab 15 Uhr</td><td rowspan="2">Klappt der Angriff auf <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button>?</td><td>ja</td><td>Zweite Kriegserklärung auf <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button>.</td><td>wie E2</td></tr>
+<tr><td>nein (R4D verteidigt)</td><td>Die verlorene Erklärung verbraucht einen der 2 Plätze. Zweite auf <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button>, falls verbunden, sonst nichts riskieren. Rest am Sa 19.12.</td><td>−0,8 je Fehlschlag</td></tr>
+<tr><td rowspan="2"><b>E4</b> Do 17.12. (Schutz endet Mi 15:00 bzw. 23:00)</td><td rowspan="2">R4D-Banken <button class="co" data-c="#8189 X:699 Y:99" data-done="kopiert" title="#8189 X:699 Y:99">(699/99)</button> und <button class="co" data-c="#8189 X:899 Y:99" data-done="kopiert" title="#8189 X:899 Y:99">(899/99)</button> angreifbar? Kampfstunde R4D ca. 23 Uhr, <b>nur für PNR live bestätigt</b>.</td><td>ja</td><td>Beide nehmen: 12/12 Banken. <button class="co" data-c="#8189 X:899 Y:99" data-done="kopiert" title="#8189 X:899 Y:99">(899/99)</button> öffnet den Weg zu R4D Lv. 6 <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button>.</td><td>±0</td></tr>
+<tr><td>nein</td><td>Am Fr wiederholen. Ohne <button class="co" data-c="#8189 X:899 Y:99" data-done="kopiert" title="#8189 X:899 Y:99">(899/99)</button> fällt der Ersatz <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button> weg.</td><td>±0</td></tr>
+<tr><td rowspan="3"><b>E5</b> Mi und Sa ab ca. 15 Uhr (unsere Städte, im Spiel geprüft)</td><td rowspan="3">Greift PNR, XFXM oder MERY unsere Lv. 7 <button class="co" data-c="#8189 X:449 Y:149" data-done="kopiert" title="#8189 X:449 Y:149">(449/149)</button> oder Lv. 8 <button class="co" data-c="#8189 X:449 Y:249" data-done="kopiert" title="#8189 X:449 Y:249">(449/249)</button> an?</td><td>nein</td><td>Halten, nichts aufgeben.</td><td>±0</td></tr>
+<tr><td>Lv. 7 verloren</td><td>Am selben Tag <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button> nehmen, falls <button class="co" data-c="#8189 X:899 Y:99" data-done="kopiert" title="#8189 X:899 Y:99">(899/99)</button> uns gehört.</td><td>−0,9 +0,8</td></tr>
+<tr><td>Lv. 8 verloren</td><td>Wie oben. Ein Ersatz-Lv.-8 ist ohne PNR-Banken nicht erreichbar.</td><td>−1,0 +0,8</td></tr>
+<tr><td rowspan="2"><b>E6</b> Sa 26.12.</td><td rowspan="2">Ist <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button> noch frei für uns (Besitzer R4D, nicht #1564)?</td><td>ja</td><td>Lv. 5 <button class="co" data-c="#1564 X:349 Y:849" data-done="kopiert" title="#1564 X:349 Y:849">(349/849)</button> aufgeben, danach <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button> erobern. Reihenfolge einhalten: erst aufgeben, dann angreifen.</td><td>+0,3</td></tr>
+<tr><td>nein, schon für E5 verbraucht</td><td>Kein Tausch möglich. Verbleibende Kraft in Verteidigung.</td><td>±0</td></tr>
+</tbody></table></div>
+<p class="sub">Grenzen, die jeder Schritt einhält: 2 Kriegserklärungen pro Kriegstag (auch verlorene zählen), immer nur eine gleichzeitig. 2 Bankeroberungen pro Tag, nur in der Kampfstunde des Besitzers. Bankplätze 4 + 1 je Stadt, höchstens 12. Höchstens 8 Städte.</p>
+</section>
+<section>
+<h2>4. Szenarien bis zur Abrechnung</h2>
+<div class="scroll"><table>
+<thead><tr><th>Szenario</th><th>Annahme</th><th>Ende 26.12.</th></tr></thead>
+<tbody>
+<tr><td><b>Bestfall</b></td><td>E2 ja, E4 ja, keine Verluste, Tausch am 26.12.</td><td>6,7 Mio., 8/8, 12/12</td></tr>
+<tr><td><b>Erwartet</b></td><td>Weg Ost klappt, eine eigene Stadt (Lv. 7) geht im Laufe verloren und wird durch <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button> ersetzt, kein Tausch mehr möglich</td><td>6,3 Mio.</td></tr>
+<tr><td><b>Gece-Stunde falsch</b></td><td>E2 nein, Außenposten erst am 23.12. (geht nur, wenn <button class="co" data-c="#8189 X:899 Y:20" data-done="kopiert" title="#8189 X:899 Y:20">(899/20)</button> bis dahin uns gehört)</td><td>6,3 bis 6,7 Mio.</td></tr>
+<tr><td><b>#1471 schlägt zurück</b></td><td>R4D und Gece holen mit Hilfe von PNR (alle #1471) die neuen Städte zurück</td><td>4,8 bis 5,6 Mio.</td></tr>
+<tr><td><b>Schlechtester Fall</b></td><td>Lv. 8 und Lv. 7 verloren, Osten scheitert</td><td>2,8 Mio., hinter Platz 20</td></tr>
+</tbody></table></div>
+<p class="sub">Vergleich Ranking vom 13.12.: Platz 8 MERY 5,7, Platz 9 SuNy 5,7, Platz 13 R4D 5,0, Platz 15 DawN 4,7, Platz 20 FRAY 4,2 (Mio.). Mit 6,3 Mio. liegen wir vor allen ab Platz 8, wenn diese ihren Stand halten. Die Werte der Plätze 1 bis 7 kennen wir nicht.</p>
+</section>
+</div>
+<div class="pane" id="map" hidden>
+<div class="map">
+<h2>Lagekarte Nord, #8189: Städte (Kreise) und Banken (Felder)</h2>
+<div class="mapwrap"><svg id="m" viewBox="0 0 1060 500" role="img" aria-label="Rasterkarte mit Städten und Banken im Norden von Kriegszone 8189"></svg></div>
+<div class="key">
+<span><i style="background:var(--me)"></i>DawN</span>
+<span><i style="background:var(--pa)"></i>#1564 (nicht angreifen)</span>
+<span><i style="background:var(--en)"></i>Tabu: PNR, XFXM, MERY</span>
+<span><i style="background:var(--ot)"></i>Andere</span>
+<span><i style="background:var(--tg)"></i>Unser Ziel</span>
+<span>Gelbe Ziffer = Reihenfolge für <button class="rt" data-r="ost" aria-pressed="true">Weg Ost</button><button class="rt" data-r="nord" aria-pressed="false">Weg Nord</button></span>
+</div>
+
+<section>
+<h2>Zwei Wege, eine Entscheidung am Montagabend</h2>
+<p>Beide Wege brauchen die 2 freien Bankplätze. Deshalb muss am <b>Montag um 23 Uhr</b> (PNRs Kampfstunde) entschieden werden, welcher gilt. Maßstab ist, wie PNR aus dem Kampf gegen MERY kommt.</p>
+<div class="scroll"><table>
+<thead><tr><th></th><th>Weg Nord: herrenlose Lv. 8</th><th>Weg Ost: R4D und Gece, weg von PNR/MERY</th></tr></thead>
+<tbody>
+<tr><td>Wann wählen</td><td>PNRs Banken <button class="co" data-c="#8189 X:499 Y:299" data-done="kopiert" title="#8189 X:499 Y:299">(499/299)</button> und <button class="co" data-c="#8189 X:599 Y:299" data-done="kopiert" title="#8189 X:599 Y:299">(599/299)</button> sind am Montag um 23 Uhr sichtbar leer oder schwach besetzt</td><td>in allen anderen Fällen. <b>Empfohlener Hauptweg.</b></td></tr>
+<tr><td>Montag</td><td>PNR-Banken <button class="co" data-c="#8189 X:499 Y:299" data-done="kopiert" title="#8189 X:499 Y:299">(499/299)</button>, dann <button class="co" data-c="#8189 X:599 Y:299" data-done="kopiert" title="#8189 X:599 Y:299">(599/299)</button></td><td>nichts nehmen, Bankplätze frei halten</td></tr>
+<tr><td>Mittwoch</td><td>ab 15:05 herrenlose Lv. 8 <button class="co" data-c="#8189 X:649 Y:249" data-done="kopiert" title="#8189 X:649 Y:249">(649/249)</button>, dazu R4D <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button></td><td>früh in Gece-Stunde: Banken <button class="co" data-c="#8189 X:799 Y:20" data-done="kopiert" title="#8189 X:799 Y:20">(799/20)</button>, dann <button class="co" data-c="#8189 X:899 Y:20" data-done="kopiert" title="#8189 X:899 Y:20">(899/20)</button>. 14 Uhr: R4D-Außenposten <button class="co" data-c="#8189 X:949 Y:49" data-done="kopiert" title="#8189 X:949 Y:49">(949/49)</button> mit ganz #1564. Danach R4D <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button> und R4D <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button></td></tr>
+<tr><td>Ergebnis</td><td>8/8, 6,5 Mio.</td><td>8/8, 6,3 Mio., mit Außenposten 6,4 Mio. (jede Allianz von #1564 +0,1 Mio.)</td></tr>
+<tr><td>Halten bis Saisonende</td><td>schwer: die Lv. 8 grenzt an PNR-Städte Lv. 9 und an MERY-Bank <button class="co" data-c="#8189 X:699 Y:299" data-done="kopiert" title="#8189 X:699 Y:299">(699/299)</button>. Wer PNR gegen MERY gewinnt, steht direkt daneben.</td><td>besser: Gegner sind R4D und Gece. Risiko: Beide sind von #1471 wie PNR und könnten Hilfe holen.</td></tr>
+<tr><td>Offen</td><td>ob PNR die Banken bis Mittwoch zurückholt</td><td>Kampfstunde von Gece: sehr wahrscheinlich <b>07–08 Uhr</b>. Der Schutz ihrer Banken endet am Mi um 07:00, und Schutz läuft laut Regel bis zur nächsten Kampfbereitschaft des Besitzers. Bei R4D passt das genauso (Schutzende Mi 23 Uhr, Kampfstunde 23 Uhr). Geht das am Mittwoch um 07 Uhr nicht auf, fällt der Außenposten weg, und <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button> rutscht auf Samstag.</td></tr>
+</tbody></table></div>
+<div class="warn"><b>Warum der Außenposten im Ostweg zählt:</b> Ein Außenposten, den #1564 hält, gilt für <b>jede</b> Allianz von #1564 als eigenes Land: Was an ihn grenzt, wird angreifbar. Angreifen darf ihn aber nur, wer schon Land an ihm hat. Den R4D-Posten <button class="co" data-c="#8189 X:949 Y:49" data-done="kopiert" title="#8189 X:949 Y:49">(949/49)</button> berührt bisher niemand von #1564. Erst mit der Gece-Bank <button class="co" data-c="#8189 X:899 Y:20" data-done="kopiert" title="#8189 X:899 Y:20">(899/20)</button> dürfen wir am Mittwoch um 14 Uhr mitkämpfen. Das gibt einen zweiten Zugang nach Osten, falls <button class="co" data-c="#8189 X:699 Y:20" data-done="kopiert" title="#8189 X:699 Y:20">(699/20)</button> verloren geht.</div>
+</section>
+<section>
+<h2>Die Woche in Schritten</h2>
+<h3>Weg Ost (empfohlen)</h3>
+<ol class="steps">
+<li><div class="day">Mo<br>23–24 Uhr</div><div>
+<h3>Nichts nehmen, PNR-Banken nur ansehen</h3>
+<p>Die 2 freien Bankplätze frei halten. In PNRs Kampfstunde ansehen, wie besetzt <button class="co" data-c="#8189 X:499 Y:299" data-done="kopiert" title="#8189 X:499 Y:299">(499/299)</button> und <button class="co" data-c="#8189 X:599 Y:299" data-done="kopiert" title="#8189 X:599 Y:299">(599/299)</button> sind. Sind sie sichtbar leer oder schwach besetzt, gilt stattdessen Weg Nord.</p>
+</div></li>
+<li><div class="day g">Di</div><div>
+<h3>Halten, heilen, Ergebnis PNR gegen MERY ansehen</h3>
+<p>Truppen und Heilung für Mittwoch früh aufheben.</p>
+</div></li>
+<li><div class="day">Mi<br>07–08 Uhr</div><div>
+<h3>Gece-Bank Lv. 6 <button class="co" data-c="#8189 X:799 Y:20" data-done="kopiert" title="#8189 X:799 Y:20">(799/20)</button>, direkt danach Gece-Bank Lv. 6 <button class="co" data-c="#8189 X:899 Y:20" data-done="kopiert" title="#8189 X:899 Y:20">(899/20)</button></h3>
+<dl><dt>Wann</dt><dd>Mi 16.12., Gece-Kampfstunde, sehr wahrscheinlich 07–08 Uhr. Abgeleitet aus dem Schutzende ihrer Banken am Mi um 07:00, nicht live gesehen.</dd>
+<dt>Verbindung</dt><dd>(799/20) liegt Seite an Seite mit unserer Bank <button class="co" data-c="#8189 X:699 Y:20" data-done="kopiert" title="#8189 X:699 Y:20">(699/20)</button>. <button class="co" data-c="#8189 X:899 Y:20" data-done="kopiert" title="#8189 X:899 Y:20">(899/20)</button> liegt Seite an Seite neben <button class="co" data-c="#8189 X:799 Y:20" data-done="kopiert" title="#8189 X:799 Y:20">(799/20)</button>, geht also erst danach.</dd>
+<dt>Wozu</dt><dd>(899/20) berührt den R4D-Außenposten <button class="co" data-c="#8189 X:949 Y:49" data-done="kopiert" title="#8189 X:949 Y:49">(949/49)</button>, <button class="co" data-c="#8189 X:799 Y:20" data-done="kopiert" title="#8189 X:799 Y:20">(799/20)</button> die R4D-Stadt <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button>.</dd>
+<dt>Plätze</dt><dd>belegen die 2 freien Bankplätze (dann 10/10)</dd>
+<dt>Risiko</dt><dd>Ist um 07 Uhr keine Kampfstunde, fällt der Außenposten weg, und <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button> rutscht auf Samstag.</dd></dl>
+</div></li>
+<li><div class="day">Mi<br>ca. 14 Uhr</div><div>
+<h3>R4D-Außenposten <button class="co" data-c="#8189 X:949 Y:49" data-done="kopiert" title="#8189 X:949 Y:49">(949/49)</button> mit ganz #1564</h3>
+<dl><dt>Verbindung</dt><dd>über die Gece-Bank <button class="co" data-c="#8189 X:899 Y:20" data-done="kopiert" title="#8189 X:899 Y:20">(899/20)</button> vom Morgen. Ohne sie darf #1564 den Posten nicht angreifen.</dd>
+<dt>Wie</dt><dd>eine Stunde lang. Entscheidend ist, wie viele Trupps wie lange dort stehen. Mit PYRA, LGBV und RB33 absprechen.</dd>
+<dt>Ergebnis</dt><dd>+0,1 Mio. für DawN und jede Allianz von #1564, zweiter Zugang nach Osten</dd></dl>
+</div></li>
+<li><div class="day">Mi<br>ab ca. 15 Uhr</div><div>
+<h3>Stadt 1: R4D Lv. 6 <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button>, Stadt 2: R4D Lv. 6 <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button></h3>
+<dl><dt>Verbindung</dt><dd>(749/49) über unsere Bank <button class="co" data-c="#8189 X:699 Y:20" data-done="kopiert" title="#8189 X:699 Y:20">(699/20)</button>, <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button> über die Gece-Bank <button class="co" data-c="#8189 X:799 Y:20" data-done="kopiert" title="#8189 X:799 Y:20">(799/20)</button> vom Morgen</dd>
+<dt>Ergebnis</dt><dd>8/8 Städte, 6,3 Mio., mit Außenposten 6,4 Mio.</dd></dl>
+</div></li>
+</ol>
+<h3>Weg Nord</h3>
+<ol class="steps">
+<li><div class="day">Mo<br>23–24 Uhr</div><div>
+<h3>Nur Weg Nord: PNR-Bank Lv. 9 <button class="co" data-c="#8189 X:499 Y:299" data-done="kopiert" title="#8189 X:499 Y:299">(499/299)</button>, direkt danach PNR-Bank Lv. 9 <button class="co" data-c="#8189 X:599 Y:299" data-done="kopiert" title="#8189 X:599 Y:299">(599/299)</button></h3>
+<dl><dt>Wann</dt><dd>Mo 14.12., 23:00–24:00 Uhr, PNRs Kampfstunde. Am So um 23:01 Uhr live gesehen: „Phase endet in 00:58“. Sie kommt täglich zur selben Zeit wieder, nur am Mittwoch nicht für Städte (dort laut Timer ab ca. 15 Uhr).</dd>
+<dt>Verbindung</dt><dd>(499/299) berührt mit ihrer Ecke unsere Lv. 8 <button class="co" data-c="#8189 X:449 Y:249" data-done="kopiert" title="#8189 X:449 Y:249">(449/249)</button>. <button class="co" data-c="#8189 X:599 Y:299" data-done="kopiert" title="#8189 X:599 Y:299">(599/299)</button> liegt Seite an Seite neben <button class="co" data-c="#8189 X:499 Y:299" data-done="kopiert" title="#8189 X:499 Y:299">(499/299)</button>, geht also erst, wenn <button class="co" data-c="#8189 X:499 Y:299" data-done="kopiert" title="#8189 X:499 Y:299">(499/299)</button> uns gehört.</dd>
+<dt>Wozu</dt><dd>(599/299) berührt die herrenlose Lv. 8 <button class="co" data-c="#8189 X:649 Y:249" data-done="kopiert" title="#8189 X:649 Y:249">(649/249)</button>. Ohne diese Bank gibt es keinen Weg zu ihr.</dd>
+<dt>Plätze</dt><dd>belegen die 2 freien Bankplätze (dann 10/10)</dd>
+<dt>Bedingung</dt><dd>PNR ist mit MERY gebunden und die Banken sind schwach besetzt. Virus-Resistenz für Lv. 9 vorher prüfen.</dd>
+<dt>Risiko</dt><dd>PNR kann die Banken bis Mittwoch zurückholen, dann fehlt die Verbindung zur Lv. 8. Kein Kristallgold dort einzahlen. Jede Bankeroberung öffnet 60 Min. Plünderung (Tycoon „Bank Plunders“).</dd></dl>
+</div></li>
+<li><div class="day g">Di</div><div>
+<h3>Banken halten, Ergebnis PNR gegen MERY ansehen</h3>
+<p>Prüfen, ob <button class="co" data-c="#8189 X:499 Y:299" data-done="kopiert" title="#8189 X:499 Y:299">(499/299)</button> und <button class="co" data-c="#8189 X:599 Y:299" data-done="kopiert" title="#8189 X:599 Y:299">(599/299)</button> noch uns gehören. Heilen, Truppen, Kaffee.</p>
+</div></li>
+<li><div class="day">Mi<br>ab 15:05</div><div>
+<h3>Stadt 1: herrenlose Lv. 8 <button class="co" data-c="#8189 X:649 Y:249" data-done="kopiert" title="#8189 X:649 Y:249">(649/249)</button>, +1,0 Mio.</h3>
+<dl><dt>Wann</dt><dd>Mi 16.12. ab ca. 15:05 Uhr (Schutz „2d 18:20“ um 20:45 Uhr). Ohne Besitzer gilt keine Kampfstunde, nur der Kriegstag.</dd>
+<dt>Verbindung</dt><dd>nur über unsere Bank <button class="co" data-c="#8189 X:599 Y:299" data-done="kopiert" title="#8189 X:599 Y:299">(599/299)</button> vom Montag</dd>
+<dt>Risiko</dt><dd>MERY grenzt mit Bank <button class="co" data-c="#8189 X:699 Y:299" data-done="kopiert" title="#8189 X:699 Y:299">(699/299)</button> ebenfalls an und will sie vielleicht selbst</dd></dl>
+</div></li>
+<li><div class="day">Mi<br>Stadt 2</div><div>
+<h3>Stadt 2: R4D Lv. 6 <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button>, +0,8 Mio.</h3>
+<dl><dt>Wann</dt><dd>Mi 16.12. in R4Ds Kampfstunde („Kriegserklärung beginnt in 3d“ um 13:35 Uhr)</dd>
+<dt>Verbindung</dt><dd>über unsere Bank <button class="co" data-c="#8189 X:699 Y:20" data-done="kopiert" title="#8189 X:699 Y:20">(699/20)</button>, die ihre Ecke berührt</dd>
+<dt>Ergebnis</dt><dd>8/8 Städte, 6,5 Mio., Bankgrenze 12</dd></dl>
+</div></li>
+<li><div class="day">Do</div><div>
+<h3>Bank Lv. 6 von Gece <button class="co" data-c="#8189 X:799 Y:20" data-done="kopiert" title="#8189 X:799 Y:20">(799/20)</button> und Bank Lv. 7 von R4D <button class="co" data-c="#8189 X:699 Y:99" data-done="kopiert" title="#8189 X:699 Y:99">(699/99)</button></h3>
+<dl><dt>Verbindung</dt><dd>beide Seite an Seite mit unserer Bank <button class="co" data-c="#8189 X:699 Y:20" data-done="kopiert" title="#8189 X:699 Y:20">(699/20)</button></dd>
+<dt>Wann</dt><dd>in der Kampfstunde des jeweiligen Besitzers. R4D: 23–24 Uhr. Gece: sehr wahrscheinlich 07–08 Uhr, abgeleitet aus dem Schutzende ihrer Banken am Mi um 07:00.</dd>
+<dt>Ergebnis</dt><dd>12/12 Banken</dd></dl>
+</div></li>
+<li><div class="day">Mi<br>14 Uhr</div><div>
+<h3>Außenposten für #1564: R4D <button class="co" data-c="#8189 X:949 Y:49" data-done="kopiert" title="#8189 X:949 Y:49">(949/49)</button>, unsere zwei halten</h3>
+<p>Die Schlacht ist am Mittwoch um ca. 14 Uhr, eine Stunde lang. Der Schutz aller Posten endet dann, im Guide steht 11 Uhr Serverzeit. Angreifen darf nur, wer schon Land am Posten hat: Für den R4D-Posten braucht #1564 vorher die Gece-Bank <button class="co" data-c="#8189 X:899 Y:20" data-done="kopiert" title="#8189 X:899 Y:20">(899/20)</button>, siehe Weg Ost. Entscheidend ist, wie viele Trupps wie lange dort stehen, nicht die Stärke. Jeder Posten, den #1564 hält, gibt DawN und <b>jeder</b> Allianz von #1564 +0,1 Mio. Mit PYRA, LGBV und RB33 absprechen.</p>
+<div class="scroll"><table>
+<thead><tr><th>Posten</th><th>Besitzer</th><th>Server</th><th>Für uns</th></tr></thead>
+<tbody>
+<tr><td>(49/49)</td><td>LGBV</td><td>#1564</td><td>halten</td></tr>
+<tr><td>(449/49)</td><td>RB33</td><td>#1564</td><td>halten</td></tr>
+<tr><td>(949/49)</td><td>R4D</td><td>#1471</td><td><b>Ziel 1</b></td></tr>
+<tr><td>(949/449)</td><td>Mdnt</td><td>#1550</td><td>nicht angreifbar: keine Bank von #1564 an seinen Ecken</td></tr>
+<tr><td>(49/549)</td><td>Ma5H</td><td>#1464</td><td>Ma5H hält auch den Goldenen Palast, eher nicht</td></tr>
+<tr><td>(49/949), <button class="co" data-c="#8189 X:549 Y:949" data-done="kopiert" title="#8189 X:549 Y:949">(549/949)</button></td><td>msdu, Ma5H</td><td>#1464</td><td>weit weg</td></tr>
+<tr><td>(949/949)</td><td>XFXM</td><td>#1474</td><td>tabu</td></tr>
+</tbody></table></div>
+</div></li>
+<li><div class="day b">Plan B</div><div>
+<h3>Wenn PNR am Montag nicht gebunden ist</h3>
+<p>Montag nichts riskieren. Mittwoch: zuerst die Banken von Gece <button class="co" data-c="#8189 X:799 Y:20" data-done="kopiert" title="#8189 X:799 Y:20">(799/20)</button> und R4D <button class="co" data-c="#8189 X:699 Y:99" data-done="kopiert" title="#8189 X:699 Y:99">(699/99)</button>, sofern deren Kampfstunde vor der Stadt liegt. Dann R4D <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button> und, weil <button class="co" data-c="#8189 X:799 Y:20" data-done="kopiert" title="#8189 X:799 Y:20">(799/20)</button> dann uns gehört, auch R4D <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button>. Ergebnis 6,3 Mio. und 8/8. Liegt die Kampfstunde von Gece zu spät, bleibt es am Mittwoch bei <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button>.</p>
+</div></li>
+<li><div class="day b">Plan C</div><div>
+<h3>SuNy Lv. 8 <button class="co" data-c="#8189 X:349 Y:249" data-done="kopiert" title="#8189 X:349 Y:249">(349/249)</button> am Samstag</h3>
+<p>Verbunden nur über die PNR-Bank <button class="co" data-c="#8189 X:399 Y:299" data-done="kopiert" title="#8189 X:399 Y:299">(399/299)</button> an ihrer Ecke. Das ginge, wenn am Montag <button class="co" data-c="#8189 X:399 Y:299" data-done="kopiert" title="#8189 X:399 Y:299">(399/299)</button> statt <button class="co" data-c="#8189 X:599 Y:299" data-done="kopiert" title="#8189 X:599 Y:299">(599/299)</button> genommen wird. SuNys Stadt ist bis Sa ca. 15:00 Uhr geschützt. Dafür müsste bei 8/8 eine Lv. 5 in #1564 aufgegeben werden. Kampf gegen SuNy statt einer herrenlosen Stadt, deshalb nur zweite Wahl.</p>
+</div></li>
+</ol>
+</section>
+</div>
+<div class="pane" id="defence" hidden>
+<section>
+<h2>Eigene Verteidigung am Mittwoch</h2>
+<p>Unsere Lv. 7 <button class="co" data-c="#8189 X:449 Y:149" data-done="kopiert" title="#8189 X:449 Y:149">(449/149)</button> und Lv. 8 <button class="co" data-c="#8189 X:449 Y:249" data-done="kopiert" title="#8189 X:449 Y:249">(449/249)</button> grenzen an PNR und XFXM. Am Mittwoch sind sie in <b>unserer</b> Kampfbereitschaftsstunde angreifbar. Der Verlust der Lv. 8 kostet 1,0 Mio. und würfe uns hinter Platz 20 (4,2 Mio.). Die Verteidigung muss stehen, bevor wir selbst angreifen.</p>
+<div class="scroll"><table>
+<thead><tr><th>Stand</th><th>Einfluss</th><th>Platz (Schätzung)</th></tr></thead>
+<tbody>
+<tr><td>Heute</td><td>4,7 Mio.</td><td>15</td></tr>
+<tr><td>Mi + herrenlose Lv. 8 + R4D <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button></td><td>6,5 Mio.</td><td>etwa 6 bis 7</td></tr>
+<tr><td>Plan B: beide R4D-Städte</td><td>6,3 Mio.</td><td>etwa 7 bis 8</td></tr>
+<tr><td>nur R4D <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button></td><td>5,5 Mio.</td><td>etwa 11</td></tr>
+<tr><td>je Außenposten für #1564</td><td>+0,1 Mio.</td><td></td></tr>
+<tr><td>Verlust unserer Lv. 8</td><td>−1,0 Mio.</td><td>hinter Platz 20 möglich</td></tr>
+</tbody></table></div>
+<p class="sub">Die Plätze gelten, wenn die anderen ihren Stand halten. Ranking vom 13.12.: 8 MERY 5,7 · 9 SuNy 5,7 · 11 FLAN 5,2 · 12 2BaD 5,0 · 13 R4D 5,0 · 14 LGBV 5,0 · 15 DawN 4,7 · 20 FRAY 4,2 (Mio.).</p>
+</section>
+<section>
+<h2>Rückzugsplan, falls PNR oder MERY zurückkommen</h2>
+<ul>
+<li><b>Am meisten gefährdet:</b> unsere Lv. 7 <button class="co" data-c="#8189 X:449 Y:149" data-done="kopiert" title="#8189 X:449 Y:149">(449/149)</button> und Lv. 8 <button class="co" data-c="#8189 X:449 Y:249" data-done="kopiert" title="#8189 X:449 Y:249">(449/249)</button>, im Nordweg zusätzlich die herrenlose Lv. 8. Sie grenzen an PNR und XFXM.</li>
+<li><b>Nicht vorsorglich aufgeben.</b> Aufgeben bringt keine Punkte zurück und sperrt die Stadt 120 Stunden für uns. Es lohnt sich nur, wenn wir bei 8/8 am <b>selben</b> Kriegstag eine sicherere Stadt nehmen wollen. Reihenfolge: erst aufgeben, dann erklären, und nicht in der Stunde vor unserer eigenen Kampfbereitschaft.</li>
+<li><b>Ersatzziele im Osten:</b> R4D <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button> und R4D Lv. 6 <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button>. Die <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button> ist über die R4D-Bank <button class="co" data-c="#8189 X:899 Y:99" data-done="kopiert" title="#8189 X:899 Y:99">(899/99)</button> erreichbar (Kampfstunde 23 Uhr) und ab Mi ca. 15 Uhr angreifbar.</li>
+<li><b>Mdnt-Posten <button class="co" data-c="#8189 X:949 Y:449" data-done="kopiert" title="#8189 X:949 Y:449">(949/449)</button> fällt aus:</b> An seinen Ecken liegen die Banken von BOpe <button class="co" data-c="#8189 X:899 Y:399" data-done="kopiert" title="#8189 X:899 Y:399">(899/399)</button>, NoS <button class="co" data-c="#8189 X:979 Y:399" data-done="kopiert" title="#8189 X:979 Y:399">(979/399)</button> und zweimal MERY (899/499, 979/499). Keine davon gehört #1564, also darf #1564 ihn gar nicht angreifen. Die Stadt dahinter <button class="co" data-c="#8189 X:949 Y:349" data-done="kopiert" title="#8189 X:949 Y:349">(949/349)</button> ist NoS Lv. 6 (#1550).</li>
+<li><b>LGBV-Posten <button class="co" data-c="#8189 X:49 Y:49" data-done="kopiert" title="#8189 X:49 Y:49">(49/49)</button> und RB33-Posten <button class="co" data-c="#8189 X:449 Y:49" data-done="kopiert" title="#8189 X:449 Y:49">(449/49)</button>:</b> An beiden liegt nur Land von #1564 oder Land, an das wir ohnehin schon grenzen. Von dort gibt es keinen neuen Weg.</li>
+<li><b>Jede verlorene Stadt senkt die Bankgrenze um 1.</b> Vor jedem Kriegstag möglichst einen Bankplatz frei lassen.</li>
+</ul>
+</section>
+<section>
+<h2>Wann es zu spät ist</h2>
+<div class="scroll"><table>
+<thead><tr><th>Termin</th><th>Was danach nicht mehr geht</th></tr></thead>
+<tbody>
+<tr><td>Mo 21.12., ca. 15 Uhr</td><td>Wer danach eine Stadt aufgibt, kann sie wegen der 120-Stunden-Sperre bis Saisonende nicht zurückholen.</td></tr>
+<tr><td>Mi 23.12., ca. 14 Uhr</td><td>Letzte Außenposten-Schlacht. Danach öffnet sich keine neue Gegend mehr, nur noch Land neben dem, was wir halten.</td></tr>
+<tr><td>Mi 23.12., nach unserer Kampfstunde</td><td>Letzte Gelegenheit zum Umschwenken. Was wir danach aufgeben, kann nur noch am Samstag durch ein direkt angrenzendes Ziel ersetzt werden.</td></tr>
+<tr><td>Sa 26.12.</td><td>Letzter Kriegstag. Was wir hier erobern, steht danach unter Schutz bis zur nächsten Kampfbereitschaft, und die kommt in dieser Season nicht mehr. Deshalb Truppen und Heilung für Samstag aufheben. An diesem Tag nichts aufgeben, ohne den Ersatz am selben Tag sicher zu haben.</td></tr>
+<tr><td>Mo 28.12.</td><td>Abrechnung (Woche 8). Es zählt, was wir dann halten. Das steht so in den Guides, im Spiel noch nicht bestätigt.</td></tr>
+</tbody></table></div>
+<p class="sub">Folge daraus: Früh erobertes Land muss an jedem weiteren Kriegstag verteidigt werden. Wer viel Kraft hat, aber wenig halten kann, holt sich das Entscheidende am Samstag, 26.12.</p>
+</section>
+<section>
+<h2>Aufgeben, um Platz zu schaffen</h2>
+<p>Am ehesten die <b>Lv-5-Städte in #1564</b> <button class="co" data-c="#1564 X:349 Y:849" data-done="kopiert" title="#1564 X:349 Y:849">(349/849)</button> oder <button class="co" data-c="#1564 X:449 Y:849" data-done="kopiert" title="#1564 X:449 Y:849">(449/849)</button> mit je 0,5 Mio., und zwar nur, wenn dafür eine Lv. 8 kommt. Bei den Banken die Lv-5-Banken in #1564. Nicht aufgeben dürft ihr <b>(699/20)</b>: Sie ist die Verbindung zu R4D und Gece. Achtung: Wer eine Stadt aufgibt oder verliert, senkt die Bankgrenze um 1. Steht ihr dann über der Grenze, scheitern weitere Bankeroberungen.</p>
+</section>
+<section>
+<h2>5. Deine Frage: Land aufgeben und über einen Außenposten neu anfangen?</h2>
+<ul>
+<li><b>Bewertet:</b> 40 % unseres Einflusses (Lv. 7 und Lv. 8, zusammen 1,9 Mio.) liegen direkt an PNR und XFXM. Nach Weg Ost sind es noch rund 30 %.</li>
+<li><b>Vorsorglich aufgeben lohnt sich nicht:</b> Lv. 8 gegen Lv. 6 tauschen kostet 0,2 Mio., Lv. 7 gegen Lv. 6 kostet 0,1 Mio. Dazu kommt die 120-Stunden-Sperre.</li>
+<li><b>Der Außenposten ist der Neuanfang:</b> R4D <button class="co" data-c="#8189 X:949 Y:49" data-done="kopiert" title="#8189 X:949 Y:49">(949/49)</button> gibt #1564 einen zweiten Zugang nach Osten, falls unsere Bank <button class="co" data-c="#8189 X:699 Y:20" data-done="kopiert" title="#8189 X:699 Y:20">(699/20)</button> fällt. Das ist der einzige Posten, der uns neues Land öffnet (LGBV und RB33 nein, Mdnt nicht angreifbar).</li>
+<li><b>Besser als aufgeben:</b> Den Ersatz bereithalten (<button class="co" data-c="#8189 X:899 Y:99" data-done="kopiert" title="#8189 X:899 Y:99">(899/99)</button> mit Weg zu <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button>) und erst tauschen, wenn wir wirklich verlieren oder am 26.12., wenn der Tausch nicht mehr zurückgedreht werden kann.</li>
+<li><b>Zu spät für Rückschritte:</b> Ab Mo 21.12., ca. 15 Uhr kann eine aufgegebene Stadt wegen der 120-Stunden-Sperre nicht mehr zurückgeholt werden. Ab Sa 26.12. nur noch Tausch am selben Tag.</li>
+</ul>
+</section>
+</div>
+<div class="pane" id="rules" hidden>
+<section>
+<h2>6. Was vor Mittwoch noch geprüft werden muss</h2>
+<ol>
+<li><b>Abrechnungsregel: geprüft.</b> Es zählt der Stand am Ende (siehe Abschnitt 1).</li>
+<li><b>Unsere Kampfstunde: geprüft.</b> Lv. 8 <button class="co" data-c="#8189 X:449 Y:249" data-done="kopiert" title="#8189 X:449 Y:249">(449/249)</button> und Lv. 7 <button class="co" data-c="#8189 X:449 Y:149" data-done="kopiert" title="#8189 X:449 Y:149">(449/149)</button> zeigen am Mo 09:24 Uhr „Kriegserklärung beginnt in 2d 05:36“, also <b>Mi 16.12. ab ca. 15 Uhr</b>, zur selben Zeit wie unsere Angriffe auf R4D. Verteidiger für Lv. 7 und Lv. 8 vorher festlegen, nicht alle Trupps in den Angriff.</li>
+<li><b>Gece-Kampfstunde</b> am Mi 07:00 live prüfen (E2).</li>
+<li><b>PNR:</b> geklärt, siehe PNR-Regel in Abschnitt 2.</li>
+<li><b>Schutzdauer nach Eroberung:</b> „bis zum übernächsten Kriegstag“. Ob die Mittwochs-Städte damit am 23. oder erst am 26.12. wieder angreifbar sind, steht nicht eindeutig fest.</li>
+</ol>
+</section>
+<section>
+<h2>Kampfstunden der Nachbarn</h2>
+<p>Aus den Timern „Kriegserklärung beginnt in“ vom 13.12. Die Ziffer im Symbol daneben ist bei allen mit gleicher Uhrzeit gleich.</p>
+<div class="scroll"><table>
+<thead><tr><th>Allianz</th><th>Symbol</th><th>Banken angreifbar</th><th>Städte am Mittwoch</th></tr></thead>
+<tbody>
+<tr><td>PNR</td><td>1</td><td>23–24 Uhr (live bestätigt)</td><td>ab ca. 15:05 Uhr</td></tr>
+<tr><td>R4D, PYRA, 2BaD</td><td>1</td><td>ca. 23–24 Uhr</td><td>ab ca. 15 Uhr</td></tr>
+<tr><td>SuNy</td><td>1</td><td>ca. 23–24 Uhr</td><td>ab ca. 15:30 Uhr</td></tr>
+<tr><td>MERY</td><td>3</td><td>07–08 Uhr (Mo 07:24 live: „Phase endet in 00:36“)</td><td>Städte noch im Schutz</td></tr>
+<tr><td>XFXM</td><td>3</td><td>ca. 07–08 Uhr</td><td>ab ca. 07:20 Uhr</td></tr>
+<tr><td>Gece</td><td>?</td><td>sehr wahrscheinlich 07–08 Uhr (Schutzende der Banken Mi 07:00)</td><td></td></tr>
+</tbody></table></div>
+<p class="sub">Warum die Banken von PNR 23 Uhr zeigen, die Städte aber 15 Uhr, steht nirgends. Gemessen ist beides. Die Tageszeiten sind eine Hochrechnung, die nur für PNR um 23:01 Uhr live bestätigt ist.</p>
+</section>
+<section>
+<h2>Zeitplan der Season (abgeleitet)</h2>
+<p>Lv-10-Städte öffneten am Mittwoch, 09.12. (Woche 5). Danach bleiben nur noch <b>zwei Kriegswochen</b>: Mi 16.12., Sa 19.12., Mi 23.12., Sa 26.12. Außenposten-Schlachten: Mi 16.12. und Mi 23.12., jeweils ca. 14 Uhr (die erste war am 09.12.). In Woche 8 (ab 28.12.) kann nichts mehr erobert werden, dann beginnt die Abrechnung. Woche 7 ist die letzte des Tycoon-Rankings.</p>
+</section>
+<section>
+<h2>Regeln (geprüft)</h2>
+<ul>
+<li>Städte nur am Mittwoch und Samstag, in einer der drei Kampfstunden, die der Besitzer nicht gesperrt hat. 2 Kriegserklärungen pro Kriegstag. Eine verlorene Erklärung verbraucht ebenfalls einen Platz. Immer nur eine gleichzeitig.</li>
+<li>Städte sind kleine Felder auf den Ecken zwischen vier Banken. Eine Stadt ist nur verbunden, wenn uns eine dieser vier Banken gehört. Städte berühren sich nie direkt. Bricht die Verbindung während der Kriegserklärung weg, scheitert sie.</li>
+<li>Eine Bank ist verbunden, wenn sie Seite an Seite an eine unserer Banken grenzt oder eine unserer Städte an einer ihrer Ecken liegt. Erlaubt sind 2 Banken pro Tag, nur in der Kampfstunde des Besitzers. Gescheiterte Versuche zählen nicht. Laut Guide ist Sonntag Waffenruhe. Trotzdem lief die Kampfstunde der PNR-Bank am So um 23 Uhr.</li>
+<li>Bankplätze: 4 plus 1 je eigener Stadt, höchstens 12. Banken bringen Kristallgold, aber keinen Einfluss. Belohnungen richten sich nach dem Einfluss-Platz und dem Kristallgold-Tycoon-Ranking.</li>
+<li>Warzone-Außenposten: mittwochs in den Wochen 5–7 um 11 Uhr Serverzeit (ca. 14 Uhr bei uns). Angreifen darf ein Server nur mit Land am Posten. Jeder gehaltene Posten gibt allen Allianzen des Servers +0,1 Mio. und gilt für alle als Verbindung zu angrenzendem Land.</li>
+<li>Nach einer Eroberung ist die Stadt bis zum übernächsten Kriegstag geschützt. Eine aufgegebene Stadt ist für uns 120 Stunden gesperrt.</li>
+</ul>
+<p class="sub">Quellen: Regeltext im Spiel; <a href="https://www.lastwartutorial.com/season-5-week-1/">lastwartutorial.com (City Clash S5)</a>; <a href="https://cpt-hedge.com/guides/season-5-bank-strongholds">cpt-hedge.com (Bank Strongholds)</a>; <a href="https://alliance-ops.com/en/season-5">alliance-ops.com (Season 5)</a>; <a href="https://cpt-hedge.com/guides/season-5-warzone-outpost">cpt-hedge.com (Warzone Outpost)</a>; <a href="https://www.lastwartutorial.com/season-5-week-5/">lastwartutorial.com (Woche 5)</a>.</p>
+</section>
+<section>
+<h2>Was nicht geht, und warum</h2>
+<div class="warn no"><b>Alles von #1564</b> (PYRA, LGBV, RB33 und andere): Wir greifen unseren eigenen Server nicht an.</div>
+<div class="warn no"><b>Korrigiert:</b> SuNy Lv. 8 <button class="co" data-c="#8189 X:349 Y:249" data-done="kopiert" title="#8189 X:349 Y:249">(349/249)</button> grenzt <b>nicht</b> an unsere Lv. 8, PNR Lv. 7 <button class="co" data-c="#8189 X:649 Y:149" data-done="kopiert" title="#8189 X:649 Y:149">(649/149)</button> <b>nicht</b> an unsere Stadt <button class="co" data-c="#8189 X:649 Y:49" data-done="kopiert" title="#8189 X:649 Y:49">(649/49)</button>, und R4D <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button> <b>nicht</b> an R4D <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button>. Städte verbinden sich nie direkt miteinander.</div>
+<div class="warn no"><b>Herrenlose Lv. 8 <button class="co" data-c="#8189 X:749 Y:249" data-done="kopiert" title="#8189 X:749 Y:249">(749/249)</button>:</b> An ihren Ecken liegen nur Banken von PYRA, MERY und PNR <button class="co" data-c="#8189 X:799 Y:299" data-done="kopiert" title="#8189 X:799 Y:299">(799/299)</button>, und keine davon grenzt an unser Gebiet.</div>
+<div class="warn no"><b>Ostkante</b> (gescannt Mo 07:18 Uhr): Banken PNR <button class="co" data-c="#8189 X:979 Y:20" data-done="kopiert" title="#8189 X:979 Y:20">(979/20)</button>, rMOE (979/99, #1471), herrenlos Lv. 6 <button class="co" data-c="#8189 X:979 Y:199" data-done="kopiert" title="#8189 X:979 Y:199">(979/199)</button>, NoS <button class="co" data-c="#8189 X:979 Y:299" data-done="kopiert" title="#8189 X:979 Y:299">(979/299)</button> und <button class="co" data-c="#8189 X:979 Y:399" data-done="kopiert" title="#8189 X:979 Y:399">(979/399)</button>, MERY <button class="co" data-c="#8189 X:979 Y:499" data-done="kopiert" title="#8189 X:979 Y:499">(979/499)</button>. Die herrenlose Bank erreichen wir nicht: Sie grenzt an keine Fläche von uns.</div>
+<div class="warn no"><b>Süden von #8189</b> (gescannt 20:55–21:45 Uhr): Dort sitzen Ma5H (#1464, hält den Goldenen Palast 499/499), NoS, FLAN, msdu, RuJ und SuCo. Nichts davon grenzt an unser Gebiet. Mdnt hat in #8189 nur den Außenposten <button class="co" data-c="#8189 X:949 Y:449" data-done="kopiert" title="#8189 X:949 Y:449">(949/449)</button>.</div>
+</section>
+</div>
+<div class="pane" id="evidence" hidden>
+<section>
+<p class="sub">Korrigiert am 13.12. um 23:15 Uhr. Städte sind kleine Felder auf den Ecken zwischen vier Banken und berühren keine andere Stadt direkt. Verbunden ist eine Stadt also nur über eine der vier Banken an ihren Ecken. Drei Verbindungen der vorigen Fassung waren deshalb falsch, sie sind unten korrigiert.</p>
+<p class="sub">Selbst im Spiel erfasst am 13.12.2026 (deutsche Zeit): Städte 13:35–14:10 Uhr, Banken 20:05–20:15 Uhr, PNR/MERY 20:45 Uhr, Süden 20:55–21:45 Uhr. PNR-Bank um 23:01 Uhr live geprüft: Ihre Kampfstunde läuft 23–24 Uhr. Geometrie aus der Karte von alliance-ops.com.</p>
+<h2>Belege aus dem Spiel</h2>
+<div class="shots">
+<figure><img src="../banks.jpg" alt="Banken rund um unser Gebiet mit Besitzer und Timer"><figcaption>Banken im Norden mit Besitzer, Stufe und Timer (13.12., 20:05 Uhr)</figcaption></figure>
+<figure><img src="../influence.jpg" alt="Einflusspunkte-Übersicht von DawN"><figcaption>Einfluss: 6/8 Städte = 4,5 Mio., Außenposten 0,2 Mio., Banken 0</figcaption></figure>
+<figure><img src="../own-cities.jpg" alt="Städteliste von DawN"><figcaption>Eigene Städte mit Koordinaten</figcaption></figure>
+</div>
+</section>
+</div>
+<script>
+{
+const C={me:'var(--me)',p:'var(--pa)',e:'var(--en)',x:'var(--ot)',n:'#e9d9b6',u:'none'};
+// cities: "x_y":[level, tag, kind]
+const city={
+'49_49':['AP','LGBV','p'],'149_49':[6,'LGBV','p'],'249_49':[6,'LGBV','p'],'349_49':[6,'DawN','me'],'449_49':['AP','RB33','p'],'549_49':[6,'PYRA','p'],'649_49':[6,'DawN','me'],'749_49':[6,'R4D','x'],'849_49':[6,'R4D','x'],'949_49':['AP','R4D','x'],
+'49_149':[6,'LGBV','p'],'149_149':[7,'2BaD','x'],'249_149':[7,'SuNy','x'],'349_149':[7,'XFXM','e'],'449_149':[7,'DawN','me'],'549_149':[7,'PNR','e'],'649_149':[7,'PNR','e'],'749_149':[7,'PNR','e'],'849_149':[7,'PYRA','p'],'949_149':[6,'R4D','x'],
+'49_249':[6,'SuNy','x'],'149_249':[7,'LGBV','p'],'249_249':[8,'SuNy','x'],'349_249':[8,'SuNy','x'],'449_249':[8,'DawN','me'],'549_249':[8,'PYRA','p'],'649_249':[8,'frei','n'],'749_249':[8,'frei','n'],'849_249':[7,'PYRA','p'],'949_249':[6,'PYRA','p'],
+'149_349':[7,'2BaD','x'],'249_349':[8,'XFXM','e'],'349_349':[9,'XFXM','e'],'449_349':[9,'PNR','e'],'549_349':[9,'PNR','e'],'649_349':[9,'PNR','e'],'749_349':[8,'MERY','e'],'849_349':[7,'PYRA','p']};
+// banks: "x_y":[level, tag, kind]
+const bank={
+'99_20':[6,'LGBV','p'],'199_20':[6,'LGBV','p'],'299_20':[6,'DawN','me'],'399_20':[6,'DawN','me'],'499_20':[6,'PYRA','p'],'599_20':[6,'PYRA','p'],'699_20':[6,'DawN','me'],'799_20':[6,'Gece','x'],'899_20':[6,'Gece','x'],
+'99_99':[7,'PYRA','p'],'199_99':[7,'2BaD','x'],'299_99':[7,'XFXM','e'],'399_99':[7,'XFXM','e'],'499_99':[7,'PNR','e'],'599_99':[7,'PYRA','p'],'699_99':[7,'R4D','x'],'799_99':[7,'R4D','x'],
+'199_199':[8,'SuNy','x'],'299_199':[8,'SuNy','x'],'399_199':[8,'XFXM','e'],'499_199':[8,'PNR','e'],'599_199':[8,'PYRA','p'],'699_199':[8,'PYRA','p'],'799_199':[8,'PYRA','p'],
+'399_299':[9,'PNR','e'],'499_299':[9,'PNR','e'],'599_299':[9,'PNR','e'],'699_299':[9,'MERY','e'],'799_299':[8,'PNR','e']};
+const R={ost:{'799_20':1,'899_20':2,'949_49':3,'749_49':4,'849_49':5},
+nord:{'499_299':1,'599_299':2,'649_249':3,'749_49':4,'799_20':5,'699_99':5}};
+
+function draw(order){
+const X=x=>40+(x-49)*1.05, Y=y=>40+(y-20)*1.18;
+let h='';
+[49,149,249,349,449,549,649,749,849,949].forEach(x=>h+=`<text x="${X(x)}" y="22" text-anchor="middle" font-size="13" fill="var(--sub)">X ${x}</text>`);
+// bank cells
+for(const k in bank){const [x,y]=k.split('_').map(Number),[lv,tag,kd]=bank[k];
+ const top=y===20, w=96, hh=top?30:100, cx=X(x), cy=top?Y(20)+2:Y(y);
+ const tgt=order[k]!==undefined;
+ h+=`<rect x="${cx-w/2+3}" y="${cy-hh/2+3}" width="${w-6}" height="${hh-6}" rx="6" fill="${C[kd]}" fill-opacity="${kd==='me'?0.85:0.45}" ${tgt?'stroke="var(--tg)" stroke-width="5"':''}/>`;
+ h+=`<text x="${cx}" y="${top?cy+5:cy+34}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">B${lv} ${tag}</text>`;}
+// cities
+for(const k in city){const [x,y]=k.split('_').map(Number),[lv,tag,kd]=city[k];
+ const cx=X(x),cy=Y(y),tgt=order[k]!==undefined,fg=(kd==='x'||kd==='n')?'#2a1a10':'#fff';
+ h+=`<circle cx="${cx}" cy="${cy}" r="27" fill="${C[kd]}" stroke="${tgt?'var(--tg)':'#00000055'}" stroke-width="${tgt?6:1.5}"/>`;
+ h+=`<text x="${cx}" y="${cy+1}" text-anchor="middle" font-size="16" font-weight="800" fill="${fg}">${lv}</text>`;
+ h+=`<text x="${cx}" y="${cy+15}" text-anchor="middle" font-size="10" font-weight="600" fill="${fg}">${tag}</text>`;}
+for(const k in order){const [x,y]=k.split('_').map(Number);const isB=bank[k]!==undefined;
+ const cx=X(x)+(isB?36:24), cy=(y===20?Y(20)+2:Y(y))-(isB&&y!==20?36:22);
+ h+=`<circle cx="${cx}" cy="${cy}" r="12" fill="var(--tg)" stroke="#2a1a10" stroke-width="2"/><text x="${cx}" y="${cy+5}" text-anchor="middle" font-size="14" font-weight="800" fill="#2a1a10">${order[k]}</text>`;}
+h+=`<text x="40" y="492" font-size="13" fill="var(--sub)">B = Bank. Leere Flächen: nicht gescannt. Banken liegen zwischen vier Städten und berühren sie an den Ecken.</text>`;
+document.getElementById('m').innerHTML=h;
+}
+const btns=[...document.querySelectorAll('.rt')];
+btns.forEach(b=>b.addEventListener('click',()=>{btns.forEach(o=>o.setAttribute('aria-pressed',o===b));draw(R[b.dataset.r]);}));
+draw(R.ost);
+}
+</script>
+<script>
+document.querySelectorAll('.co').forEach(b=>b.addEventListener('click',async()=>{
+ try{await navigator.clipboard.writeText(b.dataset.c);}catch(e){const t=document.createElement('textarea');t.value=b.dataset.c;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();}
+ b.classList.add('ok');const o=b.textContent;b.textContent=b.dataset.done;setTimeout(()=>{b.classList.remove('ok');b.textContent=o;},1500);}));
+</script>
+<script>
+const tb=[...document.querySelectorAll('.tabs button')],pn=[...document.querySelectorAll('.pane')];
+function show(t){if(!pn.some(p=>p.id===t))t=pn[0].id;tb.forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));pn.forEach(p=>p.hidden=p.id!==t);}
+tb.forEach(b=>b.addEventListener('click',()=>{history.replaceState(null,'','#'+b.dataset.t);show(b.dataset.t);scrollTo(0,0);}));
+show(location.hash.slice(1));
+</script>
+</body>
+</html>
