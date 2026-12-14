@@ -32,7 +32,11 @@ LABEL_BOX = (300, 690, 1100, 880)     # owner / level / timer strip of the info 
 SEARCH_BTN = (1000, 286)
 MAGNIFIER = (72, 1500)
 WORLD_TOGGLE = (1086, 1830)            # "WELT"/"BASIS" toggle; only tap from city view
-WARZONE_DROPDOWN, WARZONE_8189 = (458, 292), (362, 642)
+WARZONE_DROPDOWN = (458, 292)
+# dropdown rows (y) in the search window; order seen 14.12.2026
+ZONE_ROWS = {"1553": 355, "1564": 427, "1471": 499, "1547": 571, "8189": 642,
+             "1550": 714, "1456": 786, "1464": 858, "1474": 930}
+WARZONE_8189 = (362, ZONE_ROWS[os.environ.get("MAP_ZONE", "8189")])
 X_FIELD, Y_FIELD = (626, 290), (864, 290)
 
 
