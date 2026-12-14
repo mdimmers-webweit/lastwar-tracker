@@ -16,7 +16,6 @@
 - Season: Umbau auf die drei Season-5-Kategorien erledigt (Crystal Gold / Conquest / Kills, Gewichte 40/30/30). Capture prüft den aktiven Tab per Orange-Erkennung; alte `season_support`-Ergebnisse zählen als Crystal Gold; Sheet-Tab `Season - Mutual Assistance` wird in `Season - Crystal Gold` umbenannt; `Season - Clean Up` wird nicht mehr beschrieben (alte Doppel-Daten, kann gelöscht werden). Live-Tap-Test noch offen (Testlauf scheiterte an nicht gescrolltem Allianzmenü, das fälschlich als Offseason galt – jetzt erst nach zwei Blicken). Auffällig: OCR-Ausreißer wie 123456338610 in Season-Ergebnissen verzerren das Maximum.
 - ADB: `scripts/adb_ensure.py --check` warnt einmal am Tag, wenn ADB nur über WLAN läuft (Status in `results/adb_wifi_only_warned.txt`), und meldet bei erreichbarem Tablet mit geschlossenem Port gezielt „WLAN-Debugging einschalten“.
 - Push vom Windows-PC: Am 13.12. nachmittags fehlte die GitHub-Anmeldung (damals Umweg über eine Kopie auf dem Pi). Laut Nutzer am 13.12. eingerichtet, Push vom Windows-PC geht.
-- **Sicherheit:** Der private Pi-Schlüssel `ops/ssh/lastwar_pi_ed25519` liegt im öffentlichen Repo und in dessen Historie. Muss mit dem Nutzer getauscht werden (neuer Key nicht ins Repo).
 - Kartenplan (ohne #1564-Ziele: wir greifen den eigenen Server nicht an; tabu PNR, XFXM, MERY) liegt als Tab „Kartenplan“ im Dashboard (`dawn-dashboard/kartenplan/`, deployt über `deploy_dawn_dashboard.sh`).
 - Claude-Artifact-Kopie des Kartenplans (Stand 13.12. nachts, nicht mehr aktuell): https://claude.ai/artifact/VsBQN5qafcdZipZCNAWQ1Z. Fire OS erlaubt kein Pinch-Zoom per ADB; Navigation über Koordinatensuche.
 
@@ -48,6 +47,7 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 
 ## Regeln des Nutzers
 - Keine Remote Control, niemals. Kein Claude auf dem Pi.
+- SSH-Key im öffentlichen Repo: vom Nutzer am 28.11. bewusst entschieden und am 13.12. bestätigt. Nicht erneut warnen, nicht als offenen Punkt führen.
 - Erst prüfen, dann behaupten. Vermutungen als Vermutung kennzeichnen.
 - `DawN - Base`: nie neu aufbauen, nur Active pflegen und neue anhängen; keine Spalten rechts von C.
 - Secrets (`config/api_key.txt`, `config/google_service_account.json`, `config/notify.json`) nicht anfassen, nicht committen (gitignored).
@@ -76,7 +76,6 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 1. Season: Live-Test am 13.12. 22:43 bestanden (Kachel, Ranking, alle drei Tabs). Fixes: Swipe startet bei y=1250 statt 1538 (Event-Banner „Allianzstern“ schluckte den Swipe), Kachel-OCR liest den Textstreifen rechts vom Icon (psm 7). Karten-Scan jetzt `scripts/map/map_scan.py`.
 2. USB-Verbindung über den Hub (Hardware: Hub oder Kabel Hub–Pi).
 3. Tablet nach Neustart: Meldung ist gebaut, das Einschalten von WLAN-Debugging bleibt Handarbeit.
-4. Pi-SSH-Key tauschen und aus dem öffentlichen Repo nehmen.
 5. Branch `cursor/season-activity-kpi` ist nicht in `main` gemergt.
 6. Kartenplan: Mo 14.12. 23 Uhr PNR-Banken ansehen und Weg Nord/Ost festlegen; Mi 07 Uhr prüfen, ob Gece-Banken wirklich angreifbar sind. Karte zeigt seit 14.12. beide Wege (Umschalter, Standard Weg Ost), Tagesablauf für beide Wege.
 
