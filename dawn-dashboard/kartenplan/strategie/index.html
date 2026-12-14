@@ -38,6 +38,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;p
 figure{margin:0}figure img{width:100%;height:auto;border-radius:8px;display:block}figcaption{font-size:14px;color:var(--sub);margin-top:6px}
 a{color:inherit}
 .rt{font:700 14px system-ui;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:3px 10px;margin-left:6px;cursor:pointer}.rt[aria-pressed=true]{background:var(--tg);border-color:var(--tg);color:#2a1a10}
+.co{font:inherit;font-weight:700;color:inherit;background:var(--band);border:1px solid var(--line);border-radius:5px;padding:0 5px;cursor:pointer}.co.ok{background:var(--tg);color:#2a1a10}
 </style>
 </head>
 <body>
@@ -52,6 +53,7 @@ a{color:inherit}
 <div class="fig"><b>6,7 Mio.</b><span>Ziel Sa 26.12. (plus Tausch Lv. 5 gegen Lv. 6)</span></div>
 <div class="fig"><b>12/12</b><span>Banken ab Do 17.12. (Kristallgold für Tycoon)</span></div>
 </div>
+<p class="sub"><b>Koordinaten:</b> Antippen kopiert sie im Spielformat (z. B. „#8189 X:749 Y:49“). Im Spiel: Karte, Lupe, X und Y eintragen. Ein Link, der das Spiel direkt an der Stelle öffnet, ist noch nicht geprüft.</p>
 </header>
 
 <section>
@@ -68,8 +70,8 @@ a{color:inherit}
 <h2>2. Grundstrategie in drei Phasen</h2>
 <ol>
 <li><b>Mi 16. bis Do 17.12.: Nach Osten ausbauen, weg von PNR, MERY und XFXM.</b> Weg Ost: zwei Gece-Banken, R4D-Außenposten, zwei R4D-Städte. Danach die Bankplätze auf 12/12 füllen. Ergebnis 8/8 Städte, 6,4 Mio.</li>
-<li><b>Sa 19. und Mi 23.12.: Halten, Ersatzweg bereithalten, nichts verschwenden.</b> Nur angreifen, wenn wir eine Stadt verloren haben. Ersatzziel ist R4D Lv. 6 (949/149). Truppen und Heilung für den 26.12. sparen.</li>
-<li><b>Sa 26.12.: Endspurt mit Tausch.</b> Eine Lv.-5-Stadt in #1564 aufgeben und am selben Tag R4D Lv. 6 (949/149) nehmen: +0,3 Mio., danach nicht mehr verlierbar. Verlorene Städte am selben Tag ersetzen.</li>
+<li><b>Sa 19. und Mi 23.12.: Halten, Ersatzweg bereithalten, nichts verschwenden.</b> Nur angreifen, wenn wir eine Stadt verloren haben. Ersatzziel ist R4D Lv. 6 <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button>. Truppen und Heilung für den 26.12. sparen.</li>
+<li><b>Sa 26.12.: Endspurt mit Tausch.</b> Eine Lv.-5-Stadt in #1564 aufgeben und am selben Tag R4D Lv. 6 <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button> nehmen: +0,3 Mio., danach nicht mehr verlierbar. Verlorene Städte am selben Tag ersetzen.</li>
 </ol>
 <div class="warn no"><b>Regelkonflikt Weg Nord:</b> Der Weg Nord greift zwei PNR-Banken an. PNR steht in unseren eigenen Regeln als <b>tabu</b>. Weg Nord ist deshalb nur möglich, wenn die Führung das Tabu für PNR ausdrücklich aufhebt. Ohne diese Entscheidung gilt Weg Ost. Dazu kommt: Die Lv. 8 im Nordweg liegt zwischen PNR und MERY und ist bis 26.12. kaum zu halten. Weg Nord bringt am Mittwoch 0,1 Mio. mehr (6,5 statt 6,4), ist aber riskanter.</div>
 </section>
@@ -79,19 +81,19 @@ a{color:inherit}
 <div class="scroll"><table>
 <thead><tr><th>Wann</th><th>Prüfen</th><th>Ausgang</th><th>Dann</th><th>Einfluss</th></tr></thead>
 <tbody>
-<tr><td rowspan="2"><b>E1</b> Mo 14.12., 23 Uhr</td><td rowspan="2">Wie stehen PNRs Banken (499/299), (599/299) nach dem Kampf gegen MERY?</td><td>beliebig, PNR bleibt tabu</td><td><b>Weg Ost.</b> Montag nichts nehmen, beide Bankplätze frei halten.</td><td>4,7</td></tr>
+<tr><td rowspan="2"><b>E1</b> Mo 14.12., 23 Uhr</td><td rowspan="2">Wie stehen PNRs Banken <button class="co" data-c="#8189 X:499 Y:299" data-done="kopiert" title="#8189 X:499 Y:299">(499/299)</button>, <button class="co" data-c="#8189 X:599 Y:299" data-done="kopiert" title="#8189 X:599 Y:299">(599/299)</button> nach dem Kampf gegen MERY?</td><td>beliebig, PNR bleibt tabu</td><td><b>Weg Ost.</b> Montag nichts nehmen, beide Bankplätze frei halten.</td><td>4,7</td></tr>
 <tr><td>leer oder schwach <b>und</b> Führung hebt PNR-Tabu auf</td><td>Weg Nord laut Kartenplan. Danach nur Phase 3, kein Außenposten.</td><td>6,5 ab Mi</td></tr>
-<tr><td rowspan="3"><b>E2</b> Mi 16.12., 07 Uhr</td><td rowspan="3">Ist bei den Gece-Banken (799/20), (899/20) Kampfstunde? <b>Ungeprüft</b>, nur aus dem Schutzende abgeleitet.</td><td>ja, beide genommen</td><td>14 Uhr Außenposten (949/49), ab 15 Uhr R4D (749/49) und (849/49).</td><td>6,4</td></tr>
-<tr><td>nur (799/20)</td><td>Kein Außenposten (dafür fehlt 899/20). Beide R4D-Städte gehen trotzdem. (899/20) später nachholen, Außenposten am 23.12.</td><td>6,3</td></tr>
-<tr><td>keine Kampfstunde um 07 Uhr</td><td>Mittwoch nur R4D (749/49) über unsere Bank (699/20). Gece-Banken in ihrer echten Kampfstunde nachholen, (849/49) am Sa 19.12.</td><td>5,5 Mi, 6,3 Sa</td></tr>
-<tr><td rowspan="2"><b>E3</b> Mi 16.12., ab 15 Uhr</td><td rowspan="2">Klappt der Angriff auf (749/49)?</td><td>ja</td><td>Zweite Kriegserklärung auf (849/49).</td><td>wie E2</td></tr>
-<tr><td>nein (R4D verteidigt)</td><td>Die verlorene Erklärung verbraucht einen der 2 Plätze. Zweite auf (849/49), falls verbunden, sonst nichts riskieren. Rest am Sa 19.12.</td><td>−0,8 je Fehlschlag</td></tr>
-<tr><td rowspan="2"><b>E4</b> Do 17.12., 23 Uhr</td><td rowspan="2">R4D-Banken (699/99) und (899/99) angreifbar? Kampfstunde R4D ca. 23 Uhr, <b>nur für PNR live bestätigt</b>.</td><td>ja</td><td>Beide nehmen: 12/12 Banken. (899/99) öffnet den Weg zu R4D Lv. 6 (949/149).</td><td>±0</td></tr>
-<tr><td>nein</td><td>Am Fr wiederholen. Ohne (899/99) fällt der Ersatz (949/149) weg.</td><td>±0</td></tr>
-<tr><td rowspan="3"><b>E5</b> jeder Kriegstag, unsere Kampfstunde</td><td rowspan="3">Greift PNR, XFXM oder MERY unsere Lv. 7 (449/149) oder Lv. 8 (449/249) an?</td><td>nein</td><td>Halten, nichts aufgeben.</td><td>±0</td></tr>
-<tr><td>Lv. 7 verloren</td><td>Am selben Tag (949/149) nehmen, falls (899/99) uns gehört.</td><td>−0,9 +0,8</td></tr>
+<tr><td rowspan="3"><b>E2</b> Mi 16.12., 07 Uhr</td><td rowspan="3">Ist bei den Gece-Banken <button class="co" data-c="#8189 X:799 Y:20" data-done="kopiert" title="#8189 X:799 Y:20">(799/20)</button>, <button class="co" data-c="#8189 X:899 Y:20" data-done="kopiert" title="#8189 X:899 Y:20">(899/20)</button> Kampfstunde? <b>Ungeprüft</b>, nur aus dem Schutzende abgeleitet.</td><td>ja, beide genommen</td><td>14 Uhr Außenposten <button class="co" data-c="#8189 X:949 Y:49" data-done="kopiert" title="#8189 X:949 Y:49">(949/49)</button>, ab 15 Uhr R4D <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button> und <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button>.</td><td>6,4</td></tr>
+<tr><td>nur <button class="co" data-c="#8189 X:799 Y:20" data-done="kopiert" title="#8189 X:799 Y:20">(799/20)</button></td><td>Kein Außenposten (dafür fehlt 899/20). Beide R4D-Städte gehen trotzdem. <button class="co" data-c="#8189 X:899 Y:20" data-done="kopiert" title="#8189 X:899 Y:20">(899/20)</button> später nachholen, Außenposten am 23.12.</td><td>6,3</td></tr>
+<tr><td>keine Kampfstunde um 07 Uhr</td><td>Mittwoch nur R4D <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button> über unsere Bank <button class="co" data-c="#8189 X:699 Y:20" data-done="kopiert" title="#8189 X:699 Y:20">(699/20)</button>. Gece-Banken in ihrer echten Kampfstunde nachholen, <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button> am Sa 19.12.</td><td>5,5 Mi, 6,3 Sa</td></tr>
+<tr><td rowspan="2"><b>E3</b> Mi 16.12., ab 15 Uhr</td><td rowspan="2">Klappt der Angriff auf <button class="co" data-c="#8189 X:749 Y:49" data-done="kopiert" title="#8189 X:749 Y:49">(749/49)</button>?</td><td>ja</td><td>Zweite Kriegserklärung auf <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button>.</td><td>wie E2</td></tr>
+<tr><td>nein (R4D verteidigt)</td><td>Die verlorene Erklärung verbraucht einen der 2 Plätze. Zweite auf <button class="co" data-c="#8189 X:849 Y:49" data-done="kopiert" title="#8189 X:849 Y:49">(849/49)</button>, falls verbunden, sonst nichts riskieren. Rest am Sa 19.12.</td><td>−0,8 je Fehlschlag</td></tr>
+<tr><td rowspan="2"><b>E4</b> Do 17.12., 23 Uhr</td><td rowspan="2">R4D-Banken <button class="co" data-c="#8189 X:699 Y:99" data-done="kopiert" title="#8189 X:699 Y:99">(699/99)</button> und <button class="co" data-c="#8189 X:899 Y:99" data-done="kopiert" title="#8189 X:899 Y:99">(899/99)</button> angreifbar? Kampfstunde R4D ca. 23 Uhr, <b>nur für PNR live bestätigt</b>.</td><td>ja</td><td>Beide nehmen: 12/12 Banken. <button class="co" data-c="#8189 X:899 Y:99" data-done="kopiert" title="#8189 X:899 Y:99">(899/99)</button> öffnet den Weg zu R4D Lv. 6 <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button>.</td><td>±0</td></tr>
+<tr><td>nein</td><td>Am Fr wiederholen. Ohne <button class="co" data-c="#8189 X:899 Y:99" data-done="kopiert" title="#8189 X:899 Y:99">(899/99)</button> fällt der Ersatz <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button> weg.</td><td>±0</td></tr>
+<tr><td rowspan="3"><b>E5</b> jeder Kriegstag, unsere Kampfstunde</td><td rowspan="3">Greift PNR, XFXM oder MERY unsere Lv. 7 <button class="co" data-c="#8189 X:449 Y:149" data-done="kopiert" title="#8189 X:449 Y:149">(449/149)</button> oder Lv. 8 <button class="co" data-c="#8189 X:449 Y:249" data-done="kopiert" title="#8189 X:449 Y:249">(449/249)</button> an?</td><td>nein</td><td>Halten, nichts aufgeben.</td><td>±0</td></tr>
+<tr><td>Lv. 7 verloren</td><td>Am selben Tag <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button> nehmen, falls <button class="co" data-c="#8189 X:899 Y:99" data-done="kopiert" title="#8189 X:899 Y:99">(899/99)</button> uns gehört.</td><td>−0,9 +0,8</td></tr>
 <tr><td>Lv. 8 verloren</td><td>Wie oben. Ein Ersatz-Lv.-8 ist ohne PNR-Banken nicht erreichbar.</td><td>−1,0 +0,8</td></tr>
-<tr><td rowspan="2"><b>E6</b> Sa 26.12.</td><td rowspan="2">Ist (949/149) noch frei für uns (Besitzer R4D, nicht #1564)?</td><td>ja</td><td>Lv. 5 (349/849) aufgeben, danach (949/149) erobern. Reihenfolge einhalten: erst aufgeben, dann angreifen.</td><td>+0,3</td></tr>
+<tr><td rowspan="2"><b>E6</b> Sa 26.12.</td><td rowspan="2">Ist <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button> noch frei für uns (Besitzer R4D, nicht #1564)?</td><td>ja</td><td>Lv. 5 <button class="co" data-c="#1564 X:349 Y:849" data-done="kopiert" title="#1564 X:349 Y:849">(349/849)</button> aufgeben, danach <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button> erobern. Reihenfolge einhalten: erst aufgeben, dann angreifen.</td><td>+0,3</td></tr>
 <tr><td>nein, schon für E5 verbraucht</td><td>Kein Tausch möglich. Verbleibende Kraft in Verteidigung.</td><td>±0</td></tr>
 </tbody></table></div>
 <p class="sub">Grenzen, die jeder Schritt einhält: 2 Kriegserklärungen pro Kriegstag (auch verlorene zählen), immer nur eine gleichzeitig. 2 Bankeroberungen pro Tag, nur in der Kampfstunde des Besitzers. Bankplätze 4 + 1 je Stadt, höchstens 12. Höchstens 8 Städte.</p>
@@ -103,8 +105,8 @@ a{color:inherit}
 <thead><tr><th>Szenario</th><th>Annahme</th><th>Ende 26.12.</th></tr></thead>
 <tbody>
 <tr><td><b>Bestfall</b></td><td>E2 ja, E4 ja, keine Verluste, Tausch am 26.12.</td><td>6,7 Mio., 8/8, 12/12</td></tr>
-<tr><td><b>Erwartet</b></td><td>Weg Ost klappt, eine eigene Stadt (Lv. 7) geht im Laufe verloren und wird durch (949/149) ersetzt, kein Tausch mehr möglich</td><td>6,3 Mio.</td></tr>
-<tr><td><b>Gece-Stunde falsch</b></td><td>E2 nein, Außenposten erst am 23.12. (geht nur, wenn (899/20) bis dahin uns gehört)</td><td>6,3 bis 6,7 Mio.</td></tr>
+<tr><td><b>Erwartet</b></td><td>Weg Ost klappt, eine eigene Stadt (Lv. 7) geht im Laufe verloren und wird durch <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button> ersetzt, kein Tausch mehr möglich</td><td>6,3 Mio.</td></tr>
+<tr><td><b>Gece-Stunde falsch</b></td><td>E2 nein, Außenposten erst am 23.12. (geht nur, wenn <button class="co" data-c="#8189 X:899 Y:20" data-done="kopiert" title="#8189 X:899 Y:20">(899/20)</button> bis dahin uns gehört)</td><td>6,3 bis 6,7 Mio.</td></tr>
 <tr><td><b>#1471 schlägt zurück</b></td><td>R4D und Gece holen mit Hilfe von PNR (alle #1471) die neuen Städte zurück</td><td>4,8 bis 5,6 Mio.</td></tr>
 <tr><td><b>Schlechtester Fall</b></td><td>Lv. 8 und Lv. 7 verloren, Osten scheitert</td><td>2,8 Mio., hinter Platz 20</td></tr>
 </tbody></table></div>
@@ -112,12 +114,12 @@ a{color:inherit}
 </section>
 
 <section>
-<h2>5. Dein Vorschlag: aufgeben und über einen Außenposten neu anfangen</h2>
+<h2>5. Deine Frage: Land aufgeben und über einen Außenposten neu anfangen?</h2>
 <ul>
 <li><b>Bewertet:</b> 40 % unseres Einflusses (Lv. 7 und Lv. 8, zusammen 1,9 Mio.) liegen direkt an PNR und XFXM. Nach Weg Ost sind es noch rund 30 %.</li>
 <li><b>Vorsorglich aufgeben lohnt sich nicht:</b> Lv. 8 gegen Lv. 6 tauschen kostet 0,2 Mio., Lv. 7 gegen Lv. 6 kostet 0,1 Mio. Dazu kommt die 120-Stunden-Sperre.</li>
-<li><b>Der Außenposten ist der Neuanfang:</b> R4D (949/49) gibt #1564 einen zweiten Zugang nach Osten, falls unsere Bank (699/20) fällt. Das ist der einzige Posten, der uns neues Land öffnet (LGBV und RB33 nein, Mdnt nicht angreifbar).</li>
-<li><b>Besser als aufgeben:</b> Den Ersatz bereithalten ((899/99) mit Weg zu (949/149)) und erst tauschen, wenn wir wirklich verlieren oder am 26.12., wenn der Tausch nicht mehr zurückgedreht werden kann.</li>
+<li><b>Der Außenposten ist der Neuanfang:</b> R4D <button class="co" data-c="#8189 X:949 Y:49" data-done="kopiert" title="#8189 X:949 Y:49">(949/49)</button> gibt #1564 einen zweiten Zugang nach Osten, falls unsere Bank <button class="co" data-c="#8189 X:699 Y:20" data-done="kopiert" title="#8189 X:699 Y:20">(699/20)</button> fällt. Das ist der einzige Posten, der uns neues Land öffnet (LGBV und RB33 nein, Mdnt nicht angreifbar).</li>
+<li><b>Besser als aufgeben:</b> Den Ersatz bereithalten (<button class="co" data-c="#8189 X:899 Y:99" data-done="kopiert" title="#8189 X:899 Y:99">(899/99)</button> mit Weg zu <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button>) und erst tauschen, wenn wir wirklich verlieren oder am 26.12., wenn der Tausch nicht mehr zurückgedreht werden kann.</li>
 <li><b>Zu spät für Rückschritte:</b> Ab Mo 21.12., ca. 15 Uhr kann eine aufgegebene Stadt wegen der 120-Stunden-Sperre nicht mehr zurückgeholt werden. Ab Sa 26.12. nur noch Tausch am selben Tag.</li>
 </ul>
 </section>
@@ -125,12 +127,17 @@ a{color:inherit}
 <section>
 <h2>6. Was vor Mittwoch noch geprüft werden muss</h2>
 <ol>
-<li><b>Abrechnungsregel</b> (i-Symbol bei den Einflusspunkten): Zählt der Stand am 28.12. oder die Zeit? Zählt nur der Endstand, gilt diese Strategie. Zählt die Zeit, sollte der Tausch (949/149) schon am 19.12. kommen.</li>
+<li><b>Abrechnungsregel</b> (i-Symbol bei den Einflusspunkten): Zählt der Stand am 28.12. oder die Zeit? Zählt nur der Endstand, gilt diese Strategie. Zählt die Zeit, sollte der Tausch <button class="co" data-c="#8189 X:949 Y:149" data-done="kopiert" title="#8189 X:949 Y:149">(949/149)</button> schon am 19.12. kommen.</li>
 <li><b>Unsere eigene Kampfstunde.</b> In dieser Stunde sind Lv. 7 und Lv. 8 angreifbar. Ohne sie gibt es keinen Verteidigungsplan mit Uhrzeit.</li>
 <li><b>Gece-Kampfstunde</b> am Mi 07:00 live prüfen (E2).</li>
 <li><b>PNR-Tabu:</b> Entscheidung der Führung, ob es für den Weg Nord aufgehoben wird (E1).</li>
 <li><b>Schutzdauer nach Eroberung:</b> „bis zum übernächsten Kriegstag“. Ob die Mittwochs-Städte damit am 23. oder erst am 26.12. wieder angreifbar sind, steht nicht eindeutig fest.</li>
 </ol>
 </section>
+<script>
+document.querySelectorAll('.co').forEach(b=>b.addEventListener('click',async()=>{
+ try{await navigator.clipboard.writeText(b.dataset.c);}catch(e){const t=document.createElement('textarea');t.value=b.dataset.c;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();}
+ b.classList.add('ok');const o=b.textContent;b.textContent=b.dataset.done;setTimeout(()=>{b.classList.remove('ok');b.textContent=o;},1500);}));
+</script>
 </body>
 </html>

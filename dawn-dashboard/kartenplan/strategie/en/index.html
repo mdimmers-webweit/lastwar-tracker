@@ -38,6 +38,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;p
 figure{margin:0}figure img{width:100%;height:auto;border-radius:8px;display:block}figcaption{font-size:14px;color:var(--sub);margin-top:6px}
 a{color:inherit}
 .rt{font:700 14px system-ui;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:3px 10px;margin-left:6px;cursor:pointer}.rt[aria-pressed=true]{background:var(--tg);border-color:var(--tg);color:#2a1a10}
+.co{font:inherit;font-weight:700;color:inherit;background:var(--band);border:1px solid var(--line);border-radius:5px;padding:0 5px;cursor:pointer}.co.ok{background:var(--tg);color:#2a1a10}
 </style>
 </head>
 <body>
@@ -52,6 +53,7 @@ a{color:inherit}
 <div class="fig"><b>6.7M</b><span>target Sat 26.12. (plus swap Lv. 5 for Lv. 6)</span></div>
 <div class="fig"><b>12/12</b><span>banks from Thu 17.12. (crystal gold for Tycoon)</span></div>
 </div>
+<p class="sub"><b>Coordinates:</b> tap to copy them in game format (e.g. "#8189 X:749 Y:49"). In game: map, magnifier, enter X and Y. A link that opens the game directly at the spot is not verified yet.</p>
 </header>
 
 <section>
@@ -68,8 +70,8 @@ a{color:inherit}
 <h2>2. Strategy in three phases</h2>
 <ol>
 <li><b>Wed 16 to Thu 17 Dec: expand east, away from PNR, MERY and XFXM.</b> East route: two Gece banks, R4D outpost, two R4D cities. Then fill the bank slots to 12/12. Result 8/8 cities, 6.4M.</li>
-<li><b>Sat 19 and Wed 23 Dec: hold, keep the fallback ready, waste nothing.</b> Attack only if we lost a city. Fallback target is R4D Lv. 6 (949/149). Save troops and healing for 26.12.</li>
-<li><b>Sat 26 Dec: final push with a swap.</b> Give up a Lv. 5 city in #1564 and take R4D Lv. 6 (949/149) the same day: +0.3M, and it cannot be lost afterwards. Replace lost cities the same day.</li>
+<li><b>Sat 19 and Wed 23 Dec: hold, keep the fallback ready, waste nothing.</b> Attack only if we lost a city. Fallback target is R4D Lv. 6 <button class="co" data-c="#8189 X:949 Y:149" data-done="copied" title="#8189 X:949 Y:149">(949/149)</button>. Save troops and healing for 26.12.</li>
+<li><b>Sat 26 Dec: final push with a swap.</b> Give up a Lv. 5 city in #1564 and take R4D Lv. 6 <button class="co" data-c="#8189 X:949 Y:149" data-done="copied" title="#8189 X:949 Y:149">(949/149)</button> the same day: +0.3M, and it cannot be lost afterwards. Replace lost cities the same day.</li>
 </ol>
 <div class="warn no"><b>Rule conflict, north route:</b> the north route attacks two PNR banks. Under our own rules PNR is <b>off limits</b>. The north route is only possible if leadership explicitly lifts the PNR ban. Without that decision, the east route applies. Also, the Lv. 8 on the north route sits between PNR and MERY and is hardly holdable until 26.12. The north route gives 0.1M more on Wednesday (6.5 instead of 6.4) but is riskier.</div>
 </section>
@@ -79,19 +81,19 @@ a{color:inherit}
 <div class="scroll"><table>
 <thead><tr><th>When</th><th>Check</th><th>Outcome</th><th>Then</th><th>Influence</th></tr></thead>
 <tbody>
-<tr><td rowspan="2"><b>D1</b> Mon 14.12., 23:00</td><td rowspan="2">How are PNR's banks (499/299), (599/299) after the fight with MERY?</td><td>any, PNR stays off limits</td><td><b>East route.</b> Take nothing on Monday, keep both bank slots free.</td><td>4.7</td></tr>
+<tr><td rowspan="2"><b>D1</b> Mon 14.12., 23:00</td><td rowspan="2">How are PNR's banks <button class="co" data-c="#8189 X:499 Y:299" data-done="copied" title="#8189 X:499 Y:299">(499/299)</button>, <button class="co" data-c="#8189 X:599 Y:299" data-done="copied" title="#8189 X:599 Y:299">(599/299)</button> after the fight with MERY?</td><td>any, PNR stays off limits</td><td><b>East route.</b> Take nothing on Monday, keep both bank slots free.</td><td>4.7</td></tr>
 <tr><td>empty or weak <b>and</b> leadership lifts the PNR ban</td><td>North route as in the map plan. Then only phase 3, no outpost.</td><td>6.5 from Wed</td></tr>
-<tr><td rowspan="3"><b>D2</b> Wed 16.12., 07:00</td><td rowspan="3">Is it war hour at the Gece banks (799/20), (899/20)? <b>Unverified</b>, only derived from the protection end.</td><td>yes, both taken</td><td>14:00 outpost (949/49), from 15:00 R4D (749/49) and (849/49).</td><td>6.4</td></tr>
-<tr><td>only (799/20)</td><td>No outpost (needs 899/20). Both R4D cities still work. Take (899/20) later, outpost on 23.12.</td><td>6.3</td></tr>
-<tr><td>no war hour at 07:00</td><td>Wednesday only R4D (749/49) via our bank (699/20). Take the Gece banks in their real war hour, (849/49) on Sat 19.12.</td><td>5.5 Wed, 6.3 Sat</td></tr>
-<tr><td rowspan="2"><b>D3</b> Wed 16.12., from 15:00</td><td rowspan="2">Does the attack on (749/49) work?</td><td>yes</td><td>Second declaration on (849/49).</td><td>as D2</td></tr>
-<tr><td>no (R4D defends)</td><td>The lost declaration uses one of the 2 slots. Second one on (849/49) if linked, otherwise no risk. The rest on Sat 19.12.</td><td>−0.8 per failure</td></tr>
-<tr><td rowspan="2"><b>D4</b> Thu 17.12., 23:00</td><td rowspan="2">R4D banks (699/99) and (899/99) attackable? R4D war hour about 23:00, <b>only confirmed live for PNR</b>.</td><td>yes</td><td>Take both: 12/12 banks. (899/99) opens the way to R4D Lv. 6 (949/149).</td><td>±0</td></tr>
-<tr><td>no</td><td>Retry on Friday. Without (899/99) the fallback (949/149) is gone.</td><td>±0</td></tr>
-<tr><td rowspan="3"><b>D5</b> every war day, our war hour</td><td rowspan="3">Does PNR, XFXM or MERY attack our Lv. 7 (449/149) or Lv. 8 (449/249)?</td><td>no</td><td>Hold, give up nothing.</td><td>±0</td></tr>
-<tr><td>Lv. 7 lost</td><td>Take (949/149) the same day, if (899/99) is ours.</td><td>−0.9 +0.8</td></tr>
+<tr><td rowspan="3"><b>D2</b> Wed 16.12., 07:00</td><td rowspan="3">Is it war hour at the Gece banks <button class="co" data-c="#8189 X:799 Y:20" data-done="copied" title="#8189 X:799 Y:20">(799/20)</button>, <button class="co" data-c="#8189 X:899 Y:20" data-done="copied" title="#8189 X:899 Y:20">(899/20)</button>? <b>Unverified</b>, only derived from the protection end.</td><td>yes, both taken</td><td>14:00 outpost <button class="co" data-c="#8189 X:949 Y:49" data-done="copied" title="#8189 X:949 Y:49">(949/49)</button>, from 15:00 R4D <button class="co" data-c="#8189 X:749 Y:49" data-done="copied" title="#8189 X:749 Y:49">(749/49)</button> and <button class="co" data-c="#8189 X:849 Y:49" data-done="copied" title="#8189 X:849 Y:49">(849/49)</button>.</td><td>6.4</td></tr>
+<tr><td>only <button class="co" data-c="#8189 X:799 Y:20" data-done="copied" title="#8189 X:799 Y:20">(799/20)</button></td><td>No outpost (needs 899/20). Both R4D cities still work. Take <button class="co" data-c="#8189 X:899 Y:20" data-done="copied" title="#8189 X:899 Y:20">(899/20)</button> later, outpost on 23.12.</td><td>6.3</td></tr>
+<tr><td>no war hour at 07:00</td><td>Wednesday only R4D <button class="co" data-c="#8189 X:749 Y:49" data-done="copied" title="#8189 X:749 Y:49">(749/49)</button> via our bank <button class="co" data-c="#8189 X:699 Y:20" data-done="copied" title="#8189 X:699 Y:20">(699/20)</button>. Take the Gece banks in their real war hour, <button class="co" data-c="#8189 X:849 Y:49" data-done="copied" title="#8189 X:849 Y:49">(849/49)</button> on Sat 19.12.</td><td>5.5 Wed, 6.3 Sat</td></tr>
+<tr><td rowspan="2"><b>D3</b> Wed 16.12., from 15:00</td><td rowspan="2">Does the attack on <button class="co" data-c="#8189 X:749 Y:49" data-done="copied" title="#8189 X:749 Y:49">(749/49)</button> work?</td><td>yes</td><td>Second declaration on <button class="co" data-c="#8189 X:849 Y:49" data-done="copied" title="#8189 X:849 Y:49">(849/49)</button>.</td><td>as D2</td></tr>
+<tr><td>no (R4D defends)</td><td>The lost declaration uses one of the 2 slots. Second one on <button class="co" data-c="#8189 X:849 Y:49" data-done="copied" title="#8189 X:849 Y:49">(849/49)</button> if linked, otherwise no risk. The rest on Sat 19.12.</td><td>−0.8 per failure</td></tr>
+<tr><td rowspan="2"><b>D4</b> Thu 17.12., 23:00</td><td rowspan="2">R4D banks <button class="co" data-c="#8189 X:699 Y:99" data-done="copied" title="#8189 X:699 Y:99">(699/99)</button> and <button class="co" data-c="#8189 X:899 Y:99" data-done="copied" title="#8189 X:899 Y:99">(899/99)</button> attackable? R4D war hour about 23:00, <b>only confirmed live for PNR</b>.</td><td>yes</td><td>Take both: 12/12 banks. <button class="co" data-c="#8189 X:899 Y:99" data-done="copied" title="#8189 X:899 Y:99">(899/99)</button> opens the way to R4D Lv. 6 <button class="co" data-c="#8189 X:949 Y:149" data-done="copied" title="#8189 X:949 Y:149">(949/149)</button>.</td><td>±0</td></tr>
+<tr><td>no</td><td>Retry on Friday. Without <button class="co" data-c="#8189 X:899 Y:99" data-done="copied" title="#8189 X:899 Y:99">(899/99)</button> the fallback <button class="co" data-c="#8189 X:949 Y:149" data-done="copied" title="#8189 X:949 Y:149">(949/149)</button> is gone.</td><td>±0</td></tr>
+<tr><td rowspan="3"><b>D5</b> every war day, our war hour</td><td rowspan="3">Does PNR, XFXM or MERY attack our Lv. 7 <button class="co" data-c="#8189 X:449 Y:149" data-done="copied" title="#8189 X:449 Y:149">(449/149)</button> or Lv. 8 <button class="co" data-c="#8189 X:449 Y:249" data-done="copied" title="#8189 X:449 Y:249">(449/249)</button>?</td><td>no</td><td>Hold, give up nothing.</td><td>±0</td></tr>
+<tr><td>Lv. 7 lost</td><td>Take <button class="co" data-c="#8189 X:949 Y:149" data-done="copied" title="#8189 X:949 Y:149">(949/149)</button> the same day, if <button class="co" data-c="#8189 X:899 Y:99" data-done="copied" title="#8189 X:899 Y:99">(899/99)</button> is ours.</td><td>−0.9 +0.8</td></tr>
 <tr><td>Lv. 8 lost</td><td>As above. A replacement Lv. 8 is not reachable without PNR banks.</td><td>−1.0 +0.8</td></tr>
-<tr><td rowspan="2"><b>D6</b> Sat 26.12.</td><td rowspan="2">Is (949/149) still available (owner R4D, not #1564)?</td><td>yes</td><td>Give up Lv. 5 (349/849), then conquer (949/149). Keep the order: give up first, then attack.</td><td>+0.3</td></tr>
+<tr><td rowspan="2"><b>D6</b> Sat 26.12.</td><td rowspan="2">Is <button class="co" data-c="#8189 X:949 Y:149" data-done="copied" title="#8189 X:949 Y:149">(949/149)</button> still available (owner R4D, not #1564)?</td><td>yes</td><td>Give up Lv. 5 <button class="co" data-c="#1564 X:349 Y:849" data-done="copied" title="#1564 X:349 Y:849">(349/849)</button>, then conquer <button class="co" data-c="#8189 X:949 Y:149" data-done="copied" title="#8189 X:949 Y:149">(949/149)</button>. Keep the order: give up first, then attack.</td><td>+0.3</td></tr>
 <tr><td>no, already used for D5</td><td>No swap possible. Put remaining strength into defence.</td><td>±0</td></tr>
 </tbody></table></div>
 <p class="sub">Limits every step respects: 2 war declarations per war day (lost ones count too), only one at a time. 2 bank captures per day, only in the owner's war hour. Bank slots 4 + 1 per city, at most 12. At most 8 cities.</p>
@@ -103,8 +105,8 @@ a{color:inherit}
 <thead><tr><th>Scenario</th><th>Assumption</th><th>End of 26.12.</th></tr></thead>
 <tbody>
 <tr><td><b>Best case</b></td><td>D2 yes, D4 yes, no losses, swap on 26.12.</td><td>6.7M, 8/8, 12/12</td></tr>
-<tr><td><b>Expected</b></td><td>East route works, one own city (Lv. 7) is lost along the way and replaced by (949/149), no swap left</td><td>6.3M</td></tr>
-<tr><td><b>Gece hour wrong</b></td><td>D2 no, outpost only on 23.12. (only if (899/20) is ours by then)</td><td>6.3 to 6.7M</td></tr>
+<tr><td><b>Expected</b></td><td>East route works, one own city (Lv. 7) is lost along the way and replaced by <button class="co" data-c="#8189 X:949 Y:149" data-done="copied" title="#8189 X:949 Y:149">(949/149)</button>, no swap left</td><td>6.3M</td></tr>
+<tr><td><b>Gece hour wrong</b></td><td>D2 no, outpost only on 23.12. (only if <button class="co" data-c="#8189 X:899 Y:20" data-done="copied" title="#8189 X:899 Y:20">(899/20)</button> is ours by then)</td><td>6.3 to 6.7M</td></tr>
 <tr><td><b>#1471 strikes back</b></td><td>R4D and Gece retake the new cities with help from PNR (all #1471)</td><td>4.8 to 5.6M</td></tr>
 <tr><td><b>Worst case</b></td><td>Lv. 8 and Lv. 7 lost, east fails</td><td>2.8M, behind rank 20</td></tr>
 </tbody></table></div>
@@ -112,12 +114,12 @@ a{color:inherit}
 </section>
 
 <section>
-<h2>5. Your idea: give up land and restart via an outpost</h2>
+<h2>5. Your question: give up land and restart via an outpost?</h2>
 <ul>
 <li><b>Assessed:</b> 40 % of our influence (Lv. 7 and Lv. 8, together 1.9M) borders PNR and XFXM directly. After the east route it is about 30 %.</li>
 <li><b>Giving up in advance does not pay:</b> swapping Lv. 8 for Lv. 6 costs 0.2M, Lv. 7 for Lv. 6 costs 0.1M. On top comes the 120-hour lock.</li>
-<li><b>The outpost is the restart:</b> R4D (949/49) gives #1564 a second way east if our bank (699/20) falls. It is the only outpost that opens new land for us (LGBV and RB33 no, Mdnt not attackable).</li>
-<li><b>Better than giving up:</b> keep the fallback ready ((899/99) with the way to (949/149)) and swap only when we actually lose, or on 26.12. when the swap can no longer be undone.</li>
+<li><b>The outpost is the restart:</b> R4D <button class="co" data-c="#8189 X:949 Y:49" data-done="copied" title="#8189 X:949 Y:49">(949/49)</button> gives #1564 a second way east if our bank <button class="co" data-c="#8189 X:699 Y:20" data-done="copied" title="#8189 X:699 Y:20">(699/20)</button> falls. It is the only outpost that opens new land for us (LGBV and RB33 no, Mdnt not attackable).</li>
+<li><b>Better than giving up:</b> keep the fallback ready (<button class="co" data-c="#8189 X:899 Y:99" data-done="copied" title="#8189 X:899 Y:99">(899/99)</button> with the way to <button class="co" data-c="#8189 X:949 Y:149" data-done="copied" title="#8189 X:949 Y:149">(949/149)</button>) and swap only when we actually lose, or on 26.12. when the swap can no longer be undone.</li>
 <li><b>Too late to step back:</b> from Mon 21.12., about 15:00, a city given up cannot be retaken because of the 120-hour lock. From Sat 26.12. only same-day swaps.</li>
 </ul>
 </section>
@@ -125,12 +127,17 @@ a{color:inherit}
 <section>
 <h2>6. To check before Wednesday</h2>
 <ol>
-<li><b>Settlement rule</b> (i symbol at influence points): does the state on 28.12. count or the time held? If only the final state counts, this strategy applies. If time counts, the swap to (949/149) should come on 19.12. already.</li>
+<li><b>Settlement rule</b> (i symbol at influence points): does the state on 28.12. count or the time held? If only the final state counts, this strategy applies. If time counts, the swap to <button class="co" data-c="#8189 X:949 Y:149" data-done="copied" title="#8189 X:949 Y:149">(949/149)</button> should come on 19.12. already.</li>
 <li><b>Our own war hour.</b> In that hour Lv. 7 and Lv. 8 are attackable. Without it there is no defence plan with a time.</li>
 <li><b>Gece war hour</b> on Wed 07:00, check live (D2).</li>
 <li><b>PNR ban:</b> leadership decides whether it is lifted for the north route (D1).</li>
 <li><b>Protection after capture:</b> "until the war day after next". Whether the Wednesday cities become attackable again on 23 or only on 26 Dec is not clear.</li>
 </ol>
 </section>
+<script>
+document.querySelectorAll('.co').forEach(b=>b.addEventListener('click',async()=>{
+ try{await navigator.clipboard.writeText(b.dataset.c);}catch(e){const t=document.createElement('textarea');t.value=b.dataset.c;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();}
+ b.classList.add('ok');const o=b.textContent;b.textContent=b.dataset.done;setTimeout(()=>{b.classList.remove('ok');b.textContent=o;},1500);}));
+</script>
 </body>
 </html>
