@@ -78,7 +78,7 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 3. Tablet nach Neustart: Meldung ist gebaut, das Einschalten von WLAN-Debugging bleibt Handarbeit.
 4. Pi-SSH-Key tauschen und aus dem öffentlichen Repo nehmen.
 5. Branch `cursor/season-activity-kpi` ist nicht in `main` gemergt.
-6. Kartenplan: Mo 14.12. 23 Uhr PNR-Banken ansehen und Weg Nord/Ost festlegen; Mi 07 Uhr prüfen, ob Gece-Banken wirklich angreifbar sind; Karte zeichnet bisher nur die Ziffern für Weg Nord.
+6. Kartenplan: Mo 14.12. 23 Uhr PNR-Banken ansehen und Weg Nord/Ost festlegen; Mi 07 Uhr prüfen, ob Gece-Banken wirklich angreifbar sind. Karte zeigt seit 14.12. beide Wege (Umschalter, Standard Weg Ost), Tagesablauf für beide Wege.
 
 ## Tests
 `python3 -m unittest discover -s tests -t .` (46 grün am 13.12. nachmittags).
