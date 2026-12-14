@@ -35,7 +35,7 @@ cd lastwar
 powershell -ExecutionPolicy Bypass -File .\ops\workstation\setup.ps1
 ```
 
-Das Skript kopiert den Key `ops/ssh/lastwar_pi_ed25519` nach `%USERPROFILE%\.ssh`, setzt die Dateirechte, trägt `Host lastwar-pi` in `%USERPROFILE%\.ssh\config` ein und testet die Verbindung („Pi erreichbar“).
+Das Skript holt den Key aus dem privaten Repo `mdimmers-webweit/lastwar-secrets` (braucht Git und GitHub-Anmeldung), kopiert ihn nach `%USERPROFILE%\.ssh`, setzt die Dateirechte, trägt `Host lastwar-pi` in `%USERPROFILE%\.ssh\config` ein und testet die Verbindung („Pi erreichbar“).
 Danach: Claude Code im Ordner `lastwar` starten. Zugriff auf den Pi per `ssh lastwar-pi`.
 Mac/Linux: `bash ops/workstation/setup.sh`.
 
@@ -47,7 +47,7 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 
 ## Regeln des Nutzers
 - Keine Remote Control, niemals. Kein Claude auf dem Pi.
-- SSH-Key im öffentlichen Repo: vom Nutzer am 28.11. bewusst entschieden und am 13.12. bestätigt. Nicht erneut warnen, nicht als offenen Punkt führen.
+- SSH-Key liegt seit 14.12. im privaten Repo `mdimmers-webweit/lastwar-secrets`, nicht mehr im öffentlichen. Das Tracker-Repo bleibt öffentlich (Nutzerentscheidung). Kein neuer Key ohne Auftrag.
 - Erst prüfen, dann behaupten. Vermutungen als Vermutung kennzeichnen.
 - `DawN - Base`: nie neu aufbauen, nur Active pflegen und neue anhängen; keine Spalten rechts von C.
 - Secrets (`config/api_key.txt`, `config/google_service_account.json`, `config/notify.json`) nicht anfassen, nicht committen (gitignored).
@@ -70,7 +70,7 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 - Lücke: Nach einem Tablet-Neustart ist Port 5555 zu; dann WLAN-Debugging am Tablet von Hand einschalten.
 - USB über den StarTech-Hub funktioniert nicht (Kernel-Fehler -71, Hub wird nicht erkannt), zuletzt ging USB am 04.08.2026. Die ADB-Prüfung warnt nicht, wenn nur USB fehlt.
 - Der Pi ist am 01.12. nicht abgestürzt (Log lief durch), er war nur im Netz nicht erreichbar; Ursache unbekannt. Das Systemlog bleibt seitdem über Neustarts erhalten (`/etc/systemd/journald.conf.d/50-persistent.conf`).
-- SSH: eigener Key ohne Passphrase (`ops/ssh/`), alter Key vom Pi entfernt.
+- SSH: eigener Key ohne Passphrase, liegt im privaten Repo `lastwar-secrets` (`ssh/`).
 
 ## Offene Punkte
 1. Season: Live-Test am 13.12. 22:43 bestanden (Kachel, Ranking, alle drei Tabs). Fixes: Swipe startet bei y=1250 statt 1538 (Event-Banner „Allianzstern“ schluckte den Swipe), Kachel-OCR liest den Textstreifen rechts vom Icon (psm 7). Karten-Scan jetzt `scripts/map/map_scan.py`.

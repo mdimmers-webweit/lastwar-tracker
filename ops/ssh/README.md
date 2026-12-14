@@ -1,30 +1,12 @@
 # SSH access to the Pi
 
-Key pair for `admin@lastwar-pi` (no passphrase, ed25519). It is the only key in
-`~/.ssh/authorized_keys` on the Pi; the former `webweit_rsa` entry was removed
-on 2026-11-28 (backup: `~/.ssh/authorized_keys.bak-20261128` on the Pi).
+The key pair for `admin@lastwar-pi` (ed25519, no passphrase) is kept in the
+private repository `mdimmers-webweit/lastwar-secrets` (folder `ssh/`), not here.
 
-Note: this repository is public, so the private key in this folder is public too.
+Setup on a new machine (needs a GitHub login):
 
-## Client setup (macOS)
+- Windows: `powershell -ExecutionPolicy Bypass -File .\ops\workstation\setup.ps1`
+- macOS/Linux: `bash ops/workstation/setup.sh`
 
-```bash
-cp ops/ssh/lastwar_pi_ed25519 ~/.ssh/ && chmod 600 ~/.ssh/lastwar_pi_ed25519
-cp ops/ssh/lastwar_pi_ed25519.pub ~/.ssh/
-```
-
-`~/.ssh/config` (must come before any `Host *` block, first match wins):
-
-```
-Host lastwar-pi 192.168.178.119
-    Hostname 192.168.178.119
-    User admin
-    IdentityFile ~/.ssh/lastwar_pi_ed25519
-    IdentitiesOnly yes
-    # bypass a password-manager agent configured under "Host *"
-    IdentityAgent none
-    ForwardAgent no
-```
-
-`lastwar-pi.local` (mDNS) was unreliable, hence the fixed IP. If the IP changes,
-update `Hostname`.
+Both clone `lastwar-secrets` to `~/lastwar-secrets`, install the key in `~/.ssh`,
+add `Host lastwar-pi` to `~/.ssh/config` and test the connection.

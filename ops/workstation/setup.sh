@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # One-time workstation setup (macOS/Linux) for the Last War Tracker.
-# From the repo root:  bash ops/workstation/setup.sh
+# The Pi key lives in the private repo mdimmers-webweit/lastwar-secrets (needs a GitHub login).
 set -euo pipefail
-repo="$(cd "$(dirname "$0")/../.." && pwd)"
+secrets="$HOME/lastwar-secrets"
+if [ -d "$secrets/.git" ]; then git -C "$secrets" pull -q --ff-only
+else git clone -q https://github.com/mdimmers-webweit/lastwar-secrets.git "$secrets"; fi
 mkdir -p ~/.ssh && chmod 700 ~/.ssh
-install -m 600 "$repo/ops/ssh/lastwar_pi_ed25519" ~/.ssh/lastwar_pi_ed25519
-install -m 644 "$repo/ops/ssh/lastwar_pi_ed25519.pub" ~/.ssh/lastwar_pi_ed25519.pub
+install -m 600 "$secrets/ssh/lastwar_pi_ed25519" ~/.ssh/lastwar_pi_ed25519
+install -m 644 "$secrets/ssh/lastwar_pi_ed25519.pub" ~/.ssh/lastwar_pi_ed25519.pub
 if ! grep -q '^Host lastwar-pi' ~/.ssh/config 2>/dev/null; then
   cat >> ~/.ssh/config <<'CFG'
 
