@@ -1,4 +1,15 @@
-# Übergabe: Stand der Arbeit am Last War Tracker (13.12.2026)
+# Übergabe: Stand der Arbeit am Last War Tracker (14.12.2026)
+
+## Sitzung 13.12. abends bis 14.12. morgens (Windows-PC)
+- **Kartenplan** live auf https://lastwar-dawn-important-links.pages.dev/kartenplan/ (Deutsch) und `/kartenplan/en/` (Englisch), Tab „Kartenplan“ im Dashboard. Quelle: `dawn-dashboard/kartenplan/index.html` und `en/index.html` (beide Fassungen inhaltlich gleich halten). Deploy: auf dem Pi `bash scripts/git_autopull.sh && bash scripts/deploy_dawn_dashboard.sh`, dann mit curl prüfen.
+- **Stand des Plans:** zwei Wege, Entscheidung Mo 14.12. 23 Uhr (PNRs Bank-Kampfstunde), je nachdem wie PNR aus dem Kampf gegen MERY kommt.
+  - Weg Nord: Mo PNR-Banken (499/299)+(599/299) → Mi ab 15:05 herrenlose Lv. 8 (649/249) + R4D (749/49). 6,5 Mio., schwer zu halten.
+  - Weg Ost (empfohlen): Mo nichts → Mi 07–08 Gece-Banken (799/20)+(899/20) → Mi ca. 14 Uhr R4D-Außenposten (949/49) mit #1564 → ab 15 Uhr R4D (749/49)+(849/49). 6,3 Mio. (+0,1 je Posten).
+  - Rückzugsplan und Fristen (21.12. Aufgabe-Sperre, 23.12. letzte Postenschlacht, 26.12. letzter Kriegstag, 28.12. Abrechnung) stehen auf der Seite.
+- **Geprüfte Spielfakten:** Städte/Posten liegen auf den Ecken zwischen vier Banken und berühren nur diese vier Banken. Außenposten-Schlacht **mittwochs** 11 Uhr Serverzeit ≈ 14 Uhr bei uns, angreifen nur mit Land am Posten. Ein Posten von #1564 gilt für alle #1564-Allianzen als Verbindung. Kampfstunden: PNR-Banken 23–24 (live), MERY 07–08 (live), R4D 23, Gece sehr wahrscheinlich 07–08 (aus Schutzende abgeleitet). Mdnt-Posten (949/449) für #1564 nicht angreifbar.
+- **Nutzerregeln zur Karte:** #1564 nie angreifen (LGBV, PYRA, RB33 …). PNR, XFXM, MERY tabu. Mdnt „knapp“. Ziel 8/8 Städte, 12/12 Banken, besser als Platz 15. DawN zuerst, dann #1564.
+- **Scan-Helfer auf dem Pi (nicht im Repo, /tmp geht beim Neustart verloren):** `/tmp/south.py x,y …` springt Felder in #8189 an und speichert `/tmp/south/s_x_y.png` (vorher Spiel starten: `base.spiel_vorbereiten(force_restart=True)`, siehe `/tmp/east.sh`). `/tmp/t.py` für einzelne Taps/Screenshots. Dialoge „anderes Gerät“ und „Spiel verlassen?“ nie bestätigen. Tablet nur nutzen, wenn der Nutzer nicht spielt.
+- Chat dieser Sitzung als Export auf dem Pi: `~/lastwar/handoff/session-export-20261214.zip`.
 
 ## Sitzung 13.12.2026 nachmittags (Windows-PC)
 - Season: Ränge 1–4 und weitere fehlten, weil die OCR die Rang-Medaillen als Müll vor `[DawN]` liest („Be [DawN] mandarin“) und das Spiel lange Namen kürzt („DesertSnip“). Fix in `src/analyze/season_contributions.py` (Tag samt Präfix entfernen, gekürzte Namen per eindeutigem Präfix ab 8 Zeichen). Gegenprobe an den Daten vom 12.12.: +9 bis +11 Mitglieder je Kategorie, keiner verloren. Commit 0d8f1d6.
@@ -7,10 +18,10 @@
 - Push vom Windows-PC geht nicht (keine GitHub-Anmeldung). Gepusht wurde über den SSH-Key des Pi aus einer Kopie in `/tmp/lwtest`, nicht aus `~/lastwar`.
 - **Sicherheit:** Der private Pi-Schlüssel `ops/ssh/lastwar_pi_ed25519` liegt im öffentlichen Repo und in dessen Historie. Muss mit dem Nutzer getauscht werden (neuer Key nicht ins Repo).
 - Kartenplan (ohne #1564-Ziele: wir greifen den eigenen Server nicht an; tabu PNR, XFXM, MERY) liegt als Tab „Kartenplan“ im Dashboard (`dawn-dashboard/kartenplan/`, deployt über `deploy_dawn_dashboard.sh`). Bankscan-Hilfsskript `/tmp/bankscan.py` (nicht im Repo): Kriegszone im Suchfenster vorher auf #8189 stellen.
-- Alter Kartenplan-Entwurf (überholt) Kriegszone #8189 (Städte, Besitzer, Timer, Route) als Seite: https://claude.ai/artifact/VsBQN5qafcdZipZCNAWQ1Z. Steuerung der Karte lief über ein Hilfsskript in `/tmp/drive.py` auf dem Pi (nicht im Repo). Fire OS erlaubt kein Pinch-Zoom per ADB; Navigation über Koordinatensuche.
+- Claude-Artifact-Kopie des Kartenplans (Stand 13.12. nachts, nicht mehr aktuell): https://claude.ai/artifact/VsBQN5qafcdZipZCNAWQ1Z. Steuerung der Karte lief über ein Hilfsskript in `/tmp/drive.py` auf dem Pi (nicht im Repo). Fire OS erlaubt kein Pinch-Zoom per ADB; Navigation über Koordinatensuche.
 
 Für jede neue Claude-Sitzung, egal auf welchem Rechner: zuerst diese Datei und `CLAUDE.md` lesen.
-Der komplette bisherige Chat liegt nur auf dem Pi als Export in `~/lastwar/handoff/session-export-20261213.zip` (Transkript als JSONL).
+Die bisherigen Chats liegen nur auf dem Pi als Export in `~/lastwar/handoff/` (`session-export-20261213.zip` vom Mac, `session-export-20261214.zip` vom Windows-PC; Transkripte als JSONL).
 
 ## Neuer Rechner (Windows): Zugriff auf den Pi einrichten
 
@@ -66,6 +77,7 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 3. Tablet nach Neustart: Meldung ist gebaut, das Einschalten von WLAN-Debugging bleibt Handarbeit.
 4. Pi-SSH-Key tauschen und aus dem öffentlichen Repo nehmen.
 5. Branch `cursor/season-activity-kpi` ist nicht in `main` gemergt.
+6. Kartenplan: Mo 14.12. 23 Uhr PNR-Banken ansehen und Weg Nord/Ost festlegen; Mi 07 Uhr prüfen, ob Gece-Banken wirklich angreifbar sind; Karte zeichnet bisher nur die Ziffern für Weg Nord.
 
 ## Tests
 `python3 -m unittest discover -s tests -t .` (46 grün am 13.12. nachmittags).
