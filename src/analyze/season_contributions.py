@@ -206,6 +206,8 @@ def _build_tab(category: dict, corrections: dict, member_names: list[str], membe
     member_keys = {_name_key(name): name for name in member_names}
     readings: dict[str, dict[str, list[int]]] = {}
     days: set[str] = set()
+    # Fuzzy matching is slow; the same spelling recurs on every screen and day.
+    member_of: dict[str, str | None] = {}
 
     workflows = (category["workflow"], *category.get("legacy_workflows", ()))
     for path in [p for wf in workflows for p in list_result_files(wf)]:
@@ -215,16 +217,12 @@ def _build_tab(category: dict, corrections: dict, member_names: list[str], membe
             continue
         days.add(datum)
         for entry in data.get("eintraege", []):
-            name = resolve_ocr_name(
-                _strip_alliance_tag(str(entry.get("name", "")).strip()),
-                corrections,
-            )
-            punkte = str(entry.get("punkte", ""))
-            key = _name_key(name)
-            if not key:
-                continue
-            value = int("".join(c for c in punkte if c.isdigit()) or 0)
-            member_key = _match_season_member(key, member_keys)
+            raw = str(entry.get("name", "")).strip()
+            if raw not in member_of:
+                key = _name_key(resolve_ocr_name(_strip_alliance_tag(raw), corrections))
+                member_of[raw] = _match_season_member(key, member_keys) if key else None
+            member_key = member_of[raw]
+            value = int("".join(c for c in str(entry.get("punkte", "")) if c.isdigit()) or 0)
             if member_key and value > 0:
                 readings.setdefault(member_key, {}).setdefault(datum, []).append(value)
 
