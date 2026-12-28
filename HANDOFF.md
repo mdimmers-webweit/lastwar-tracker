@@ -92,4 +92,4 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 - Behoben (1b52b15): Season-OCR, überschriebene Result-Dateien, Kill-Zuwachs ohne Vorwert, Namen CløиË und ӨKATERINA Ө, Omori-Doppel inaktiv, tägliche Werteprüfung in src/health.py.
 - Rang 1 der Season-Listen vom 26.12. war abgeschnitten (Kristallgold/Eroberung vermutlich mandarin, Kills Deaths Brother); Werte geschätzt, Einfluss auf Kern getestet: keiner.
 - Spenden: Screenshots seit 28.12. täglich 30 Min VOR dem Reset (scripts/cron_daily_prereset.sh, Mo–Sa; So im Sunday-Skript), OCR um 05:00. Werte Di–Sa vom 21.10. bis 26.12. wurden nach dem Reset gelesen und sind unbrauchbar. Nie wieder in die 05:00-Pipeline legen.
-- Regel (Führung, 28.12.): Belohnungs-/Ranglisten IMMER mit Berechnung ausgeben (Teilpunkte + Rohwerte, im Chat und in der CSV), Namen wie im Spiel.
+- Regel (Führung, 28.12.): Belohnungs-/Ranglisten IMMER mit Berechnung ausgeben (im Chat kompakt: Namen je Paket mit Score + Formel, keine langen Tabellen; Teilpunkte + Rohwerte in der CSV), Namen wie im Spiel.
