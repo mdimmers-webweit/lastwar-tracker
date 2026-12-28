@@ -42,7 +42,7 @@ class Check:
 
 CHECKS = (
     Check("VS", "vs_rang", 2, complete_list=False),
-    Check("Spende", "staerke_spende", 2),
+    Check("Spende", "staerke_spende", 1),
     Check("Kills", "staerke_kills", 8),
     Check("Online", "members_online", 1),
     # Season rankings list only members with points (like VS): missing = info.
