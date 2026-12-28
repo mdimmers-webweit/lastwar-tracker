@@ -88,4 +88,7 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 
 ## Season-5-Belohnungen (28.12.2026)
 - Entscheidung Führung: R5 DiViNE10; Taktiker Heelraiser, Sosiskaa, Deaths Brother, Lana 67; Rest nach Score OHNE R4/R5-Bonus und OHNE Spenden (Spenden zählen für Season-Belohnungen nie) (15 Kern, 30 Elite, 50 Geschätzt). Listen: `dawn-dashboard/data/season5_rewards.csv` (EN) und `season5_rewards_de.csv`.
-- Von Hand korrigiert, im Tracker noch offen: Season-OCR liest Ziffern aus Namen/Rang mit (Everton 123456, Marc vinny25, Kaizen); Kill-Zuwachs ohne Vorwert zählt den gesamten Bestand (Marc vinny25, ӨKATERINA Ө, Heelraiser); Omori doppelt in der Base (derselbe Spieler).
+- Gewichtung (Führung, 28.12.): Season 63 % (Kristallgold 40/Eroberung 30/Kills 30), Kill-Zuwachs KW51→52 27 %, VS 10 % nach echter Leistung statt Tagesziel (VS hat eigene Belohnung über 2 Züge). mandarin gesetzt als Kern.
+- Behoben (1b52b15): Season-OCR, überschriebene Result-Dateien, Kill-Zuwachs ohne Vorwert, Namen CløиË und ӨKATERINA Ө, Omori-Doppel inaktiv, tägliche Werteprüfung in src/health.py.
+- Rang 1 der Season-Listen vom 26.12. war abgeschnitten (Kristallgold/Eroberung vermutlich mandarin, Kills Deaths Brother); Werte geschätzt, Einfluss auf Kern getestet: keiner.
+- Tägliche Spenden werden ca. 2,5 h nach Reset gelesen und sind daher kaum aussagekräftig (offen).
