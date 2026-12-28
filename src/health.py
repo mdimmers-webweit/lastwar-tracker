@@ -106,6 +106,72 @@ def evaluate(check: Check, latest: dict | None, today: date, missing: list[str],
     return f
 
 
+# Totals that can only grow; (previous, latest) must never shrink.
+CUMULATIVE_PREFIXES = {"season_crystal": "punkte", "season_conquest": "punkte",
+                       "season_defeat": "punkte", "staerke_kills": "kills"}
+JUMP_MIN_VALUE = 1_000_000
+JUMP_FACTOR = 3
+
+
+def read_values(entries: list[dict], value_field: str, member_keys: dict[str, str],
+                corrections: dict[str, str]) -> dict[str, list[int]]:
+    """Distinct values read per member (key: display name)."""
+    out: dict[str, set[int]] = {}
+    for e in entries:
+        key = name_key(resolve_ocr_name(str(e.get("name", "")), corrections))
+        mk = match_ocr_to_member(key, member_keys)
+        digits = "".join(c for c in str(e.get(value_field, "")) if c.isdigit())
+        if mk and digits:
+            out.setdefault(member_keys[mk], set()).add(int(digits))
+    return {n: sorted(v) for n, v in out.items()}
+
+
+def implausible_values(latest: dict[str, list[int]], previous: dict[str, list[int]]) -> list[str]:
+    """Misread totals: contradicting readings, shrinking or exploding values.
+
+    Season values >= 10M lost their last digit for weeks because nobody
+    compared a day with the day before (mandarin 2.9M -> 29M -> 3.5M).
+    """
+    problems = []
+    for name in sorted(latest, key=str.lower):
+        vals = latest[name]
+        if len(vals) > 1:
+            problems.append(f"{name}: widersprüchlich gelesen {vals}")
+            continue
+        prev = previous.get(name)
+        if not prev or len(prev) > 1:
+            continue
+        old, new = prev[0], vals[0]
+        if new < old:
+            problems.append(f"{name}: gesunken von {old} auf {new}")
+        elif old >= JUMP_MIN_VALUE and new > old * JUMP_FACTOR:
+            problems.append(f"{name}: Sprung von {old} auf {new}")
+    return problems
+
+
+def _latest_two_days(prefix: str) -> tuple[dict | None, dict | None]:
+    by_day: dict[str, tuple[float, dict]] = {}
+    for path in list_result_files(prefix):
+        data = load_result(path)
+        day, mtime = str(data.get("datum") or ""), os.path.getmtime(path)
+        if day and (day not in by_day or mtime > by_day[day][0]):
+            by_day[day] = (mtime, data)
+    newest = [by_day[d][1] for d in sorted(by_day, reverse=True)[:2]]
+    return (newest + [None, None])[0], (newest + [None, None])[1]
+
+
+def value_problems(prefix: str, member_keys: dict[str, str], corrections: dict[str, str]) -> list[str]:
+    value_field = CUMULATIVE_PREFIXES.get(prefix)
+    if not value_field:
+        return []
+    latest, previous = _latest_two_days(prefix)
+    if not latest or not previous:
+        return []
+    now, before = (read_values(d.get("eintraege") or [], value_field, member_keys, corrections)
+                   for d in (latest, previous))
+    return implausible_values(now, before)
+
+
 def _load_exempt() -> dict[str, set[str]]:
     """Per-workflow exceptions, e.g. title holders without online time."""
     if not os.path.isfile(HEALTH_CONFIG):
@@ -140,8 +206,11 @@ def run_health_check(today: date) -> list[Finding]:
         latest = _latest_by_day(check.prefix)
         missing = (missing_members(latest.get("eintraege") or [], member_keys, active, corrections)
                    if latest else [])
-        findings.append(evaluate(_online_check(check, latest), latest, today, missing,
-                                 exempt.get(check.prefix, set())))
+        finding = evaluate(_online_check(check, latest), latest, today, missing,
+                           exempt.get(check.prefix, set()))
+        finding.problems += [f"Wert unplausibel – {p}"
+                             for p in value_problems(check.prefix, member_keys, corrections)]
+        findings.append(finding)
     return findings
 
 

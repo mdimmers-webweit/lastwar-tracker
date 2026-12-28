@@ -230,20 +230,17 @@ def _kills_wow_by_key() -> dict[str, dict]:
         pk = name_key(name)
         if not pk:
             continue
-        nums: list[int] = []
-        for i in range(1, min(len(row), len(header))):
-            if not str(header[i]).strip():
-                continue
-            val = _cell_int(row[i])
-            if val is not None:
-                nums.append(val)
+        cells = [_cell_int(row[i]) if i < len(row) else None
+                 for i in range(1, len(header)) if str(header[i]).strip()]
+        nums = [v for v in cells if v is not None]
         if not nums:
             continue
         latest = nums[-1]
-        if len(nums) < 2:
+        # Same rule as activity.weekly_kill_gain: both weeks must be read.
+        if len(cells) < 2 or cells[-1] is None or not cells[-2]:
             raw.append((pk, latest, None))
             continue
-        previous = nums[-2]
+        previous = cells[-2]
         # Kill totals do not shrink — clamp negative OCR noise to 0 gain.
         delta = max(latest - previous, 0) if previous >= 0 else None
         raw.append((pk, latest, delta))

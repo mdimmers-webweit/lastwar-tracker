@@ -30,6 +30,7 @@ from src.analyze.base import (
     list_result_files,
     resolve_ocr_name,
 )
+from src.analyze.kills import pick_monotonic
 from src.analyze.local_ocr import ocr_screens
 
 # Season 5 has three categories. Kristallgold was captured as "season_support"
@@ -203,7 +204,8 @@ def run_pending_ocr() -> None:
 
 def _build_tab(category: dict, corrections: dict, member_names: list[str], member_row: dict[str, int]) -> None:
     member_keys = {_name_key(name): name for name in member_names}
-    by_date: dict[str, dict[str, int]] = {}
+    readings: dict[str, dict[str, list[int]]] = {}
+    days: set[str] = set()
 
     workflows = (category["workflow"], *category.get("legacy_workflows", ()))
     for path in [p for wf in workflows for p in list_result_files(wf)]:
@@ -211,7 +213,7 @@ def _build_tab(category: dict, corrections: dict, member_names: list[str], membe
         datum = data.get("datum", "")
         if not datum:
             continue
-        bucket = by_date.setdefault(datum, {})
+        days.add(datum)
         for entry in data.get("eintraege", []):
             name = resolve_ocr_name(
                 _strip_alliance_tag(str(entry.get("name", "")).strip()),
@@ -222,26 +224,17 @@ def _build_tab(category: dict, corrections: dict, member_names: list[str], membe
             if not key:
                 continue
             value = int("".join(c for c in punkte if c.isdigit()) or 0)
-            if value > bucket.get(key, 0):
-                bucket[key] = value
+            member_key = _match_season_member(key, member_keys)
+            if member_key and value > 0:
+                readings.setdefault(member_key, {}).setdefault(datum, []).append(value)
 
-    dates = sorted(by_date.keys())
-    all_keys = set(k for d in dates for k in by_date[d])
-
-    ranking_to_member: dict[str, str] = {}
-    for ranking_key in all_keys:
-        member_key = _match_season_member(ranking_key, member_keys)
-        if member_key:
-            ranking_to_member[ranking_key] = member_key
-
+    dates = sorted(days)
+    # Season points only grow: conflicting readings are resolved like kills
+    # (taking the maximum let misreads such as 123456|627610 win).
     member_vals: dict[str, list[int]] = {}
-    for ranking_key in all_keys:
-        member_key = ranking_to_member.get(ranking_key)
-        if not member_key:
-            continue
-        vals = member_vals.setdefault(member_key, [0] * len(dates))
-        for idx, datum in enumerate(dates):
-            vals[idx] = max(vals[idx], by_date[datum].get(ranking_key, 0))
+    for member_key, per_day in readings.items():
+        chosen = pick_monotonic(per_day)
+        member_vals[member_key] = [chosen.get(d, 0) for d in dates]
 
     rows_data = list(member_vals.items())
     rows_data.sort(key=lambda item: item[1][-1] if item[1] else 0, reverse=True)

@@ -51,8 +51,8 @@ NAME_X_VS        = (0.345, 0.72)
 VS_NAME_TOP_FRAC = 0.52
 
 # Saisonbeiträge: kein R-Badge, Name inkl. [Allianz]-Tag, Punkte vor den Rewards.
-NAME_X_SEASON  = (0.22, 0.58)
-VALUE_X_SEASON = (0.55, 0.78)
+NAME_X_SEASON  = (0.325, 0.645)         # starts at the tag, ends where the points begin
+VALUE_X_SEASON = (0.645, 0.805)         # no overlap with the name; 0.78 cut the last digit from 10.000.000 on
 
 SCAN_Y      = (0.185, 0.90)           # vertikaler Scanbereich (ohne Kopf/Tabs/Buttons)
                                       # 0.185 startet knapp unter dem Spaltenkopf (~0.16),
@@ -137,6 +137,33 @@ def _ocr_digits(crop: Image.Image) -> str:
             digits = _digits(pytesseract.image_to_string(img, config=config))
             if digits:
                 return digits
+    return ""
+
+
+_GROUPED_POINTS = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{3})+$|(?<![\d.])\d{1,3}$")
+
+
+def parse_grouped_points(text: str) -> str:
+    """Digits of a dot-grouped number ("627.610"), "" if the grouping is broken.
+
+    The season list prints thousands separators, so a lost last digit
+    ("35.374.96") is detectable, and digits of the player name in front of the
+    value ("3 825.111", "123456 627.610") can be told apart from the points.
+    """
+    m = _GROUPED_POINTS.search(text.strip())
+    return _digits(m.group(0)) if m else ""
+
+
+def _ocr_points_season(crop: Image.Image) -> str:
+    """Season points: first variant with intact thousands grouping wins."""
+    g = crop.convert("L")
+    t = _otsu(g)
+    for img in (g, g.resize((g.width * 2, g.height * 2)), g.point(lambda p: 0 if p < t else 255)):
+        text = pytesseract.image_to_string(
+            img, config="--psm 7 -c tessedit_char_whitelist=0123456789.")
+        points = parse_grouped_points(text)
+        if points:
+            return points
     return ""
 
 
@@ -264,7 +291,7 @@ def extract_rows(image_path: str, kind: str) -> list[dict]:
                 return img.crop((int(w * xr[0]), top, int(w * xr[1]), bot))
 
             if kind == "season":
-                value = _ocr_digits(crop(VALUE_X_SEASON))
+                value = _ocr_points_season(crop(VALUE_X_SEASON))
                 name = _ocr_name(crop(NAME_X_SEASON))
                 name = re.sub(r"^\s*\[[^\]]*\]\s*", "", name).strip()
             elif kind == "vs":

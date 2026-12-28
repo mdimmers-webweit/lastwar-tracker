@@ -612,8 +612,15 @@ def pending_manifests(workflow: str = None) -> list[tuple[str, dict]]:
     return items
 
 def result_path_for(manifest_path: str) -> str:
+    """Result file for a manifest, unique per capture day.
+
+    Manifest names only carry the time (staerke_kills_023639); without the day
+    folder a later capture at the same second overwrote the earlier result.
+    """
     base = os.path.splitext(os.path.basename(manifest_path))[0]
-    return os.path.join(RESULT_DIR, f"{base}.result.json")
+    day = os.path.basename(os.path.dirname(os.path.abspath(manifest_path)))
+    suffix = f"_{day}" if re.fullmatch(r"\d{8}", day) else ""
+    return os.path.join(RESULT_DIR, f"{base}{suffix}.result.json")
 
 def save_result(manifest_path: str, result: dict) -> str:
     path = result_path_for(manifest_path)

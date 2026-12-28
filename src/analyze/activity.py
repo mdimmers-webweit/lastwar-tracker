@@ -608,6 +608,17 @@ def _load_named_latest(tab: str, value_col: int) -> dict[str, int]:
     return out
 
 
+def weekly_kill_gain(latest: int, previous: int) -> int:
+    """Kill growth between two weeks; 0 without a reading in either week.
+
+    A missing previous week used to count as 0, so the player's whole kill
+    total became this week's gain and the maximum everyone is measured by.
+    """
+    if latest <= 0 or previous <= 0:
+        return 0
+    return max(latest - previous, 0)
+
+
 def _load_kills_weekly_gain() -> dict[str, int]:
     """Positive week-over-week kill gain (Event-Teilnahme: Kämpfe/Verteidigung).
 
@@ -626,7 +637,7 @@ def _load_kills_weekly_gain() -> dict[str, int]:
             continue
         latest = _digits_int(row[-1]) if len(row) >= 2 else 0
         previous = _digits_int(row[-2]) if len(row) >= 3 else 0
-        gain = max(latest - previous, 0)
+        gain = weekly_kill_gain(latest, previous)
         if gain > 0:
             out[key] = max(out.get(key, 0), gain)
     return out

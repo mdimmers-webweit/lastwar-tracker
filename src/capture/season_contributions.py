@@ -114,12 +114,32 @@ SEASON_MAX_SHOTS = 80
 SEASON_BOUNCE_THRESHOLD = 16
 
 
+RANK2_BLUE = (199, 209, 255)
+
+
+def rank1_visible(img: Image.Image) -> bool:
+    """First list card fully visible? Measured on 31 real captures (1200x1920):
+    the blue rank-2 card starts at y>=612 if rank 1 is visible, at y<=468 if
+    rank 1 is cut off by the header."""
+    w, h = img.size
+    x = int(w * 112 / 1200)
+    for y in range(int(h * 396 / 1920), int(h * 540 / 1920), 4):
+        px = img.getpixel((x, y))[:3]
+        if all(abs(a - b) < 14 for a, b in zip(px, RANK2_BLUE)):
+            return False
+    return True
+
+
 def _settle_at_top() -> None:
     """Slow downward drags without fling: the fast reset left rank 1 half
     hidden under the sticky header (first capture started at rank 2/5)."""
-    for _ in range(2):
+    for _ in range(5):
         swipe(600, 700, 600, 1500, 900)
         time.sleep(0.8)
+        with Image.open(screenshot_temp("season_top_check")) as img:
+            if rank1_visible(img.convert("RGB")):
+                return
+    log("WARNUNG: Rang 1 der Saisonliste ist nicht vollständig sichtbar")
 
 
 def _return_to_city(max_back: int = 5) -> None:
