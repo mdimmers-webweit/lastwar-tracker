@@ -85,3 +85,7 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 `python3 -m unittest discover -s tests -t .` (46 grün am 13.12. nachmittags).
 
 - Stärke (Führung, 14.12.): zu stark für DawN sind MERY, PNR, Ma5H, XFXM, Mdnt; PYRA (#1564) zu stark, aber verbündet. Gece, R4D und SuNy sind schaffbar; im Notfall auch LGBV und die übrigen #1564-Allianzen (nur Stärke, Angriffsverbot auf #1564 bleibt). Pläne nie auf zu starke Allianzen bauen; PNR nur nach PNR-Regel und immer mit Verlust-Szenario.
+
+## Season-5-Belohnungen (28.12.2026)
+- Entscheidung Führung: R5 DiViNE10; Taktiker Heelraiser, Sosiskaa, Deaths Brother, Lana 67; Rest nach Score OHNE R4/R5-Bonus (15 Kern, 30 Elite, 50 Geschätzt). Listen: `dawn-dashboard/data/season5_rewards.csv` (EN) und `season5_rewards_de.csv`.
+- Von Hand korrigiert, im Tracker noch offen: Season-OCR liest Ziffern aus Namen/Rang mit (Everton 123456, Marc vinny25, Kaizen); Kill-Zuwachs ohne Vorwert zählt den gesamten Bestand (Marc vinny25, ӨKATERINA Ө, Heelraiser); Omori doppelt in der Base (derselbe Spieler).

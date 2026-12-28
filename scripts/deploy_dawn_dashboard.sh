@@ -63,6 +63,12 @@ cp "$ROOT/dawn-dashboard/data/dashboard.json" \
    "$ROOT/dawn-dashboard/data/links.json" \
    "$ROOT/dawn-dashboard/data/vs_weeks.json" \
    "$REPO_DIR/data/"
+# Season reward lists (EN default, DE variant).
+for f in season5_rewards.csv season5_rewards_de.csv; do
+  if [[ -f "$ROOT/dawn-dashboard/data/$f" ]]; then
+    cp "$ROOT/dawn-dashboard/data/$f" "$REPO_DIR/data/"
+  fi
+done
 if [[ -f "$ROOT/dawn-important-links/functions/api/config.js" ]]; then
   cp "$ROOT/dawn-important-links/functions/api/config.js" "$REPO_DIR/functions/api/config.js"
 fi
