@@ -11,6 +11,7 @@ import io
 import json
 import os
 import re
+from functools import lru_cache
 import time
 import unicodedata
 from datetime import datetime
@@ -389,6 +390,16 @@ def _resolve_correction_chain(name: str, corrections: dict[str, str], max_depth:
 
 
 def resolve_ocr_name(raw: str, corrections: dict[str, str]) -> str:
+    """OCR name → corrected player name (cached: spellings recur thousands of times)."""
+    return _resolve_ocr_name_cached(raw, tuple(corrections.items()))
+
+
+@lru_cache(maxsize=20000)
+def _resolve_ocr_name_cached(raw: str, items: tuple[tuple[str, str], ...]) -> str:
+    return _resolve_ocr_name(raw, dict(items))
+
+
+def _resolve_ocr_name(raw: str, corrections: dict[str, str]) -> str:
     """OCR-Rohname → korrigierter Spielername.
 
     Reihenfolge: exakter Treffer (case-insensitiv) → Rand-OCR-Müll

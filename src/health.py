@@ -14,6 +14,7 @@ import os
 from dataclasses import dataclass, field
 from datetime import date
 
+from src.analyze.kills import drop_cut_readings
 from src.analyze.base import (
     CONFIG_DIR,
     list_result_files,
@@ -111,6 +112,7 @@ CUMULATIVE_PREFIXES = {"season_crystal": "punkte", "season_conquest": "punkte",
                        "season_defeat": "punkte", "staerke_kills": "kills"}
 JUMP_MIN_VALUE = 1_000_000
 JUMP_FACTOR = 3
+READING_TOLERANCE = 1.01   # readings within 1 % are not worth an alert
 
 
 def read_values(entries: list[dict], value_field: str, member_keys: dict[str, str],
@@ -134,14 +136,14 @@ def implausible_values(latest: dict[str, list[int]], previous: dict[str, list[in
     """
     problems = []
     for name in sorted(latest, key=str.lower):
-        vals = latest[name]
-        if len(vals) > 1:
+        vals = drop_cut_readings(latest[name])
+        if max(vals) > min(vals) * READING_TOLERANCE:
             problems.append(f"{name}: widersprüchlich gelesen {vals}")
             continue
-        prev = previous.get(name)
-        if not prev or len(prev) > 1:
+        prev = drop_cut_readings(previous.get(name, []))
+        if not prev:
             continue
-        old, new = prev[0], vals[0]
+        old, new = min(prev), max(vals)
         if new < old:
             problems.append(f"{name}: gesunken von {old} auf {new}")
         elif old >= JUMP_MIN_VALUE and new > old * JUMP_FACTOR:

@@ -32,6 +32,17 @@ class ImplausibleValuesTests(unittest.TestCase):
         self.assertEqual(implausible_values({"a": [90000]}, {"a": [1000]}), [])
 
 
+class TruncatedReadingTests(unittest.TestCase):
+    def test_cut_reading_does_not_win_on_latest_day(self):
+        # Banu89 2026-12-26: one of two screens lost the last digit
+        got = pick_monotonic({"2026-12-19": [11616870], "2026-12-26": [1242980, 12429808]})
+        self.assertEqual(got, {"2026-12-19": 11616870, "2026-12-26": 12429808})
+
+    def test_resolved_or_tiny_differences_are_not_reported(self):
+        self.assertEqual(implausible_values({"Banu89": [1242980, 12429808]}, {}), [])
+        self.assertEqual(implausible_values({"Andre": [299090, 299690]}, {}), [])
+
+
 class ResultPathTests(unittest.TestCase):
     def test_same_second_on_two_days_gives_two_files(self):
         a = result_path_for("/x/captures/20261220/staerke_kills_023639.json")

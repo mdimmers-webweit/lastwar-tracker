@@ -119,6 +119,13 @@ def run_pending_ocr() -> None:
             log(f"Fehler bei {path}: {e}")
 
 
+def drop_cut_readings(values: list[int]) -> list[int]:
+    """Drop readings that are another reading of the same day minus its last digit(s)."""
+    texts = {str(v) for v in values}
+    return [v for v in values
+            if not any(t != str(v) and t.startswith(str(v)) for t in texts)]
+
+
 def pick_monotonic(per_day: dict[str, list[int]]) -> dict[str, int]:
     """One kill value per day from possibly conflicting OCR readings.
 
@@ -131,7 +138,7 @@ def pick_monotonic(per_day: dict[str, list[int]]) -> dict[str, int]:
     chosen: dict[str, int] = {}
     ceiling = None
     for day in sorted(per_day, reverse=True):
-        vals = sorted(per_day[day])
+        vals = sorted(drop_cut_readings(per_day[day]))
         if ceiling is None:
             pick = vals[0]
         else:
