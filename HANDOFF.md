@@ -93,3 +93,9 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 - Rang 1 der Season-Listen vom 26.12. war abgeschnitten (Kristallgold/Eroberung vermutlich mandarin, Kills Deaths Brother); Werte geschätzt, Einfluss auf Kern getestet: keiner.
 - Zeitplan (Führung, verbindlich, 01.01.2027 bestätigt): Capture VOR dem Reset NUR in der Nacht Samstag auf Sonntag (cron_sunday_prereset.sh). An allen anderen Tagen NACH dem Reset (05:00). Nie ohne Auftrag ändern.
 - Regel (Führung, 28.12.): Belohnungs-/Ranglisten IMMER mit Berechnung ausgeben (im Chat kompakt: Namen je Paket mit Score + Formel, keine langen Tabellen; Teilpunkte + Rohwerte in der CSV), Namen wie im Spiel.
+
+## Offen: Tracker darf die Führung nie aus dem Spiel werfen (01.01.2027)
+- Captures sind gesperrt (`config/capture_pause_until.txt`, nur auf dem Pi), bis die Lösung steht oder die Führung einen Lauf ausdrücklich freigibt. Dann Sperre kurz aufheben, Lauf machen, Sperre wieder setzen.
+- Vereinbart, kommt später: iPhone-Kurzbefehle melden "Last War geöffnet/geschlossen" per ntfy (Automation richtet die Führung selbst ein, Anleitung liefern). Start nur 15 Min nach "geschlossen", Abbruch bei Anmeldung, Nachholen in Stücken. Tablet-Dialog "anderes Gerät aktiv" ohne Meldung: nicht starten, Nachricht schicken.
+- Fehler, noch NICHT behoben: bei Übernahme tippt der Tracker "Bestätigen" bzw. startet neu (base.py, vs.py, bis 12 Versuche) und wirft damit wieder raus. Vor Aufheben der Sperre ausbauen.
+- Verworfen: Ping aufs iPhone (Mobilfunk), feste Uhrzeiten, zweiter Account (kostet einen der 100 Plätze).
