@@ -190,12 +190,6 @@ def minutes_before_reset(minutes: int = 10) -> tuple[int, int]:
     return total // 60, total % 60
 
 
-def in_prereset_window(now: datetime, minutes: int, tolerance: int) -> bool:
-    """Is ``now`` within ``tolerance`` minutes of ``minutes`` before the reset?"""
-    target = reset_hour_at(now) * 60 - minutes
-    return abs(now.hour * 60 + now.minute - target) <= tolerance
-
-
 def parse_berlin_time(iso: str) -> datetime | None:
     try:
         dt = datetime.fromisoformat(iso)

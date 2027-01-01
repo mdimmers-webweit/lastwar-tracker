@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Di–Sa 05:00: Capture + Analyze + Maintain (Montag: No-Op — kein Capture)
-# - Di–Sa: VS(Vortag) + Season(soft) + Presence(soft); Spende nur OCR (Capture vor Reset)
+# - Di–Sa: VS(Vortag) + Spende + Season(soft) + Presence(soft)
 # - Kills nur Donnerstag
 # - THP/Wachstum nur Freitag (Drive)
 #
@@ -73,7 +73,7 @@ fi
 
 run_cap season || true   # Offseason → oft skip/ok
 run_cap vs || cap_rc=1
-# Spende: Screenshots kommen aus cron_daily_prereset.sh (vor dem Reset), hier nur OCR.
+run_cap donations || cap_rc=1
 run_cap presence || true
 
 set +e

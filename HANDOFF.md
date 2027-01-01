@@ -91,5 +91,5 @@ Mac/Linux: `bash ops/workstation/setup.sh`.
 - Gewichtung (Führung, 28.12.): Season 63 % (Kristallgold 40/Eroberung 30/Kills 30), Kill-Zuwachs KW51→52 27 %, VS 10 % nach echter Leistung statt Tagesziel (VS hat eigene Belohnung über 2 Züge). mandarin gesetzt als Kern.
 - Behoben (1b52b15): Season-OCR, überschriebene Result-Dateien, Kill-Zuwachs ohne Vorwert, Namen CløиË und ӨKATERINA Ө, Omori-Doppel inaktiv, tägliche Werteprüfung in src/health.py.
 - Rang 1 der Season-Listen vom 26.12. war abgeschnitten (Kristallgold/Eroberung vermutlich mandarin, Kills Deaths Brother); Werte geschätzt, Einfluss auf Kern getestet: keiner.
-- Spenden: Screenshots seit 28.12. täglich 30 Min VOR dem Reset (scripts/cron_daily_prereset.sh, Mo–Sa; So im Sunday-Skript), OCR um 05:00. Werte Di–Sa vom 21.10. bis 26.12. wurden nach dem Reset gelesen und sind unbrauchbar. Nie wieder in die 05:00-Pipeline legen.
+- Zeitplan (Führung, verbindlich, 01.01.2027 bestätigt): Capture VOR dem Reset NUR in der Nacht Samstag auf Sonntag (cron_sunday_prereset.sh). An allen anderen Tagen NACH dem Reset (05:00). Nie ohne Auftrag ändern.
 - Regel (Führung, 28.12.): Belohnungs-/Ranglisten IMMER mit Berechnung ausgeben (im Chat kompakt: Namen je Paket mit Score + Formel, keine langen Tabellen; Teilpunkte + Rohwerte in der CSV), Namen wie im Spiel.

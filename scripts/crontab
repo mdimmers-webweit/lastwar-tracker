@@ -3,8 +3,7 @@
 #
 # Capture-Plan:
 #   Mo     — kein Night-Pipeline-Capture (Overview-Wochengrenze)
-#   Mo–Sa  — 30 Min vor Reset: Spende (nur Screenshots)
-#   Di–Sa  — 05:00: VS(Vortag) + Season/Presence, OCR aller Screenshots; Kills nur Do; THP nur Fr
+#   Di–Sa  — 05:00: VS(Vortag) + Spende + Season/Presence; Kills nur Do; THP nur Fr
 #   So     — 30 Min vor Reset: VS + Spende + Kills (+ Season/Presence)
 #   täglich 01:00 — members-online (Last-Online only, soft) für Offline-Tracking ≥8h
 #
@@ -16,9 +15,9 @@
 # Healthcheck
 */15 * * * * cd /home/admin/lastwar && python3 scripts/adb_ensure.py --check >> /home/admin/lastwar/cron.log 2>&1
 
-# Vor dem täglichen Pre-Reset (MESZ 03:30 / MEZ 02:30)
-20 2 * * * cd /home/admin/lastwar && python3 scripts/adb_ensure.py --check >> /home/admin/lastwar/cron.log 2>&1
-20 3 * * * cd /home/admin/lastwar && python3 scripts/adb_ensure.py --check >> /home/admin/lastwar/cron.log 2>&1
+# Vor Sonntag Pre-Reset (MESZ 03:30 / MEZ 02:30)
+20 2 * * 0 cd /home/admin/lastwar && python3 scripts/adb_ensure.py --check >> /home/admin/lastwar/cron.log 2>&1
+20 3 * * 0 cd /home/admin/lastwar && python3 scripts/adb_ensure.py --check >> /home/admin/lastwar/cron.log 2>&1
 
 # Vor Di–Sa Morgen-Pipeline (kein Montag)
 50 4 * * 2-6 cd /home/admin/lastwar && python3 scripts/adb_ensure.py --check >> /home/admin/lastwar/cron.log 2>&1
@@ -26,10 +25,7 @@
 # Sonntag: VS + Spende + Kills 30 Min vor Wochen-Reset (Guard im Script; Cron 02:30 + 03:30)
 30 2,3 * * 0 cd /home/admin/lastwar && bash scripts/cron_sunday_prereset.sh >> /home/admin/lastwar/cron.log 2>&1
 
-# Mo–Sa: Spende-Screenshots 30 Min vor Tages-Reset (Guard im Script; Cron 02:30 + 03:30)
-30 2,3 * * 1-6 cd /home/admin/lastwar && bash scripts/cron_daily_prereset.sh >> /home/admin/lastwar/cron.log 2>&1
-
-# Di–Sa 05:00: VS (+ Kills Do, THP Fr) — Montag entfällt
+# Di–Sa 05:00: VS/Spende (+ Kills Do, THP Fr) — Montag entfällt
 0 5 * * 2-6 cd /home/admin/lastwar && bash scripts/cron_morning_pipeline.sh >> /home/admin/lastwar/cron.log 2>&1
 
 # Nachts 01:00: nur Last-Online (members-online); Geschenke weiter über Night-Presence
